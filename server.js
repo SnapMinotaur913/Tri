@@ -145,6 +145,14 @@ const server = http.createServer(async (req, res) => {
       return res.end();
     }
 
+    if (p.startsWith('/api/activity/') && req.method === 'GET') {
+      const id = p.slice('/api/activity/'.length);
+      if (!/^\d+$/.test(id)) return json(res, 400, { error: 'Gecersiz aktivite' });
+      state.settings.strava = await S.refreshIfNeeded(state.settings.strava);
+      save(state);
+      return json(res, 200, await S.fetchActivityDetail(state.settings.strava, id));
+    }
+
     if (p === '/api/strava/sync' && req.method === 'POST') {
       state.settings.strava = await S.refreshIfNeeded(state.settings.strava);
       save(state);

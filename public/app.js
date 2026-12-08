@@ -62,6 +62,9 @@ function sessionsOn(date) {
 function raceOn(date) {
   return (S.races || []).find((r) => r.date === date);
 }
+function activitiesOn(date) {
+  return (S.activities || []).filter((a) => a.date === date);
+}
 function weekOf(date) {
   return (S.plan?.weeks || []).find((w) => date >= w.monday && date <= addDays(w.monday, 6));
 }
@@ -114,14 +117,20 @@ function viewCalendar() {
 
   const day = (d) => {
     const sess = sessionsOn(d);
+    const acts = activitiesOn(d);
     const race = raceOn(d);
     const out = d.slice(0, 7) !== `${cal.y}-${String(cal.m + 1).padStart(2, '0')}`;
-    const chips = sess.slice(0, 4).map((s) =>
-      `<div class="chip ${s.sport} ${s.done ? 'done' : ''}">${esc(s.title.replace(/^(Bisiklet|Koşu|Yüzme) - /, ''))}</div>`).join('');
+    const short = (t) => esc(t.replace(/^(Bisiklet|Koşu|Yüzme) - /, ''));
+    const items = [
+      ...sess.map((s) => `<div class="chip ${s.sport} ${s.done ? 'done' : ''}">${short(s.title)}</div>`),
+      ...acts.map((a) => `<div class="chip act ${a.sport}" data-act="${a.id}" title="${esc(a.name)}">✓ ${short(a.name)}</div>`),
+    ];
+    const shown = items.slice(0, 3).join('');
+    const rest = items.length - 3;
     return `<div class="cal-day ${out ? 'out' : ''} ${d === S.today ? 'today' : ''}" data-date="${d}">
       <div class="num"><span>${Number(d.slice(8))}</span>${race ? `<span class="race-dot">◆ ${esc(race.priority)}</span>` : ''}</div>
-      ${chips}
-      ${sess.length > 4 ? `<div class="chip">+${sess.length - 4}</div>` : ''}
+      ${shown}
+      ${rest > 0 ? `<div class="chip more">+${rest}</div>` : ''}
     </div>`;
   };
 
@@ -148,20 +157,51 @@ function emptyPlan() {
     <button class="btn" id="genPlan">Planı oluştur</button></div>`;
 }
 
+function activityCard(a) {
+  const meta = [
+    fmtDur(a.movingSec / 60),
+    a.distanceM ? (a.distanceM / 1000).toFixed(1) + ' km' : null,
+    a.npWatts ? 'NP ' + Math.round(a.npWatts) + ' W' : null,
+    a.avgHr ? Math.round(a.avgHr) + ' bpm' : null,
+  ].filter(Boolean).join(' · ');
+  return `<div class="sess ${a.sport}" data-act="${a.id}" style="cursor:pointer">
+    <div class="sess-head">
+      <div class="bar"></div>
+      <div style="flex:1">
+        <div class="row" style="gap:8px"><h3>${esc(a.name)}</h3><span class="badge ${a.sport}">${SPORT[a.sport] || a.sport}</span></div>
+        <div class="meta">${meta}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
 function openDay(date) {
   const sess = sessionsOn(date);
+  const acts = activitiesOn(date);
   const race = raceOn(date);
   const w = weekOf(date);
   const body = `
     <h2 style="margin-bottom:4px">${new Date(date + 'T12:00:00Z').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
     <p class="muted" style="margin-bottom:16px">${w ? `Blok ${w.block} · ${w.weekInBlock}. hafta · <span class="phase ${w.phase}">${w.phase}</span>` : ''}</p>
     ${race ? `<div class="card" style="margin-bottom:12px"><b>◆ ${esc(race.name)}</b><p class="muted">${RACE_SPORT[race.sport] || 'Triatlon'} · ${esc(race.distance)} · ${race.priority} yarış</p></div>` : ''}
-    ${sess.length ? sess.map(sessionCard).join('') : '<p class="muted">Bu gün antrenman yok. Dinlen.</p>'}
+    ${sess.length ? sess.map(sessionCard).join('') : (acts.length ? '' : '<p class="muted">Bu gün antrenman yok. Dinlen.</p>')}
+    ${acts.length ? `<h3 style="margin:18px 0 8px">Yapılan</h3>${acts.map(activityCard).join('')}` : ''}
     ${sess.some((s) => s.sport === 'bike') && w ? `<div class="row" style="margin-top:16px"><button class="btn" id="exportWeek">Bu haftayı Zwift\'e yaz</button><span class="muted" style="font-size:12px">Zwift açıksa yeniden başlat.</span></div>` : ''}`;
   $('#modalBody').innerHTML = body;
   $('#modal').classList.remove('hidden');
   const btn = $('#exportWeek');
   if (btn) btn.onclick = () => exportWeek(w.index);
+}
+
+// Antrenman profili: genislik sure, yukseklik yogunluk. Adim detayi altta.
+function profile(s) {
+  const steps = (s.steps || []).filter((x) => x.minutes > 0);
+  const bars = steps.map((st) => {
+    const lvl = (st.low + st.high) / 2;
+    const h = Math.max(6, Math.min(100, (lvl / 1.25) * 100));
+    return `<i class="${lvl < 0.75 ? 'easy' : ''}" style="flex:${Math.max(1, st.minutes)};height:${h}%" title="${esc(st.name)} · ${st.minutes} dk"></i>`;
+  }).join('');
+  return `<div class="profile ${s.sport}">${bars}</div>`;
 }
 
 function sessionCard(s) {
@@ -184,6 +224,7 @@ function sessionCard(s) {
         </div>
         <div class="meta">${fmtDur(s.minutes)} · ${s.tss} TSS · <span class="badge ${s.sport}">${SPORT[s.sport]}</span></div>
         ${s.note ? `<div class="meta" style="margin-top:6px;color:var(--accent)">${esc(s.note)}</div>` : ''}
+        <div style="margin-top:10px">${profile(s)}</div>
         <table class="steps">${rows}</table>
       </div>
     </div>
@@ -416,27 +457,62 @@ function activitiesCard() {
   </div>`;
 }
 
-function openActivity(id) {
+function lapsView(d, sport) {
+  const laps = (d.laps || []).filter((l) => l.avgWatts || l.avgHr);
+  if (!laps.length) return '<p class="muted" style="font-size:13px">Bu antrenmanda aralık kaydı yok.</p>';
+  const watts = laps.some((l) => l.avgWatts);
+  const max = Math.max(...laps.map((l) => (watts ? l.avgWatts : l.avgHr))) || 1;
+  const bars = laps.map((l) => {
+    const v = watts ? l.avgWatts : l.avgHr;
+    return `<i style="flex:${Math.max(1, l.minutes)};height:${Math.max(8, (v / max) * 100)}%" title="${esc(l.name || 'Aralık')} · ${Math.round(v)} ${watts ? 'W' : 'bpm'} · ${l.minutes} dk"></i>`;
+  }).join('');
+  return `<div class="spread" style="margin-bottom:8px">
+      <h3>Aralıklar</h3>
+      <span class="muted" style="font-size:12px">${laps.length} aralık · ${watts ? 'ortalama güç' : 'ortalama nabız'} · en yüksek ${Math.round(max)} ${watts ? 'W' : 'bpm'}</span>
+    </div>
+    <div class="profile ${sport}">${bars}</div>`;
+}
+
+async function openActivity(id) {
   const a = (S.activities || []).find((x) => String(x.id) === String(id));
   if (!a) return;
-  const rows = [
-    ['Tarih', a.date],
-    ['Spor', SPORT[a.sport] || a.sport],
-    ['Süre', fmtDur(a.movingSec / 60)],
-    ['Mesafe', a.distanceM ? (a.distanceM / 1000).toFixed(1) + ' km' : '—'],
-    a.avgWatts ? ['Ortalama güç', Math.round(a.avgWatts) + ' W'] : null,
-    a.npWatts ? ['Normalize güç (NP)', Math.round(a.npWatts) + ' W'] : null,
-    a.avgHr ? ['Ortalama nabız', Math.round(a.avgHr) + ' bpm'] : null,
+  const mins = (a.movingSec || 0) / 60;
+  const plan = sessionsOn(a.date).find((s) => s.sport === a.sport);
+  const tss = a.sport === 'bike' && a.npWatts && S.settings.athlete.ftp
+    ? Math.round((mins / 60) * Math.pow(a.npWatts / S.settings.athlete.ftp, 2) * 100)
+    : null;
+  const cells = [
+    ['Süre', fmtDur(mins)],
+    a.distanceM ? ['Mesafe', (a.distanceM / 1000).toFixed(1) + ' km'] : null,
+    a.elevationM ? ['Tırmanış', Math.round(a.elevationM) + ' m'] : null,
+    tss ? ['Yük', tss + ' TSS'] : null,
+    a.avgWatts ? ['Ort. güç', Math.round(a.avgWatts) + ' W'] : null,
+    a.npWatts ? ['NP', Math.round(a.npWatts) + ' W'] : null,
+    a.avgHr ? ['Ort. nabız', Math.round(a.avgHr) + ' bpm'] : null,
     a.maxHr ? ['Maks nabız', Math.round(a.maxHr) + ' bpm'] : null,
-    a.elevationM ? ['İrtifa kazancı', Math.round(a.elevationM) + ' m'] : null,
     a.kcal ? ['Kalori', Math.round(a.kcal) + ' kcal'] : null,
-  ].filter(Boolean).map(([k, v]) => `<tr><td class="muted">${k}</td><td class="right">${esc(v)}</td></tr>`).join('');
+  ].filter(Boolean).map(([k, v]) => `<div class="stat-cell"><b>${esc(v)}</b><span>${k}</span></div>`).join('');
+
   $('#modalBody').innerHTML = `
-    <h2 style="margin-bottom:4px">${esc(a.name)}</h2>
-    <p class="muted" style="margin-bottom:14px">${a.date} · ${SPORT[a.sport] || a.sport}</p>
-    <table class="data">${rows}</table>
-    <div class="row" style="margin-top:16px"><a class="btn small" href="https://www.strava.com/activities/${a.id}" target="_blank" rel="noopener">Strava'da aç</a></div>`;
+    <div class="row" style="gap:8px;margin-bottom:6px">
+      <span class="badge ${a.sport}">${SPORT[a.sport] || a.sport}</span>
+      <span class="muted" style="font-size:13px">${a.date}</span>
+    </div>
+    <h2 style="margin-bottom:14px">${esc(a.name)}</h2>
+    <div class="stat-grid">${cells}</div>
+    <div id="lapBox" style="margin-bottom:18px"><p class="muted" style="font-size:13px">Aralıklar yükleniyor…</p></div>
+    ${plan ? `<h3 style="margin-bottom:8px">Planlanan: ${esc(plan.title)}</h3>${profile(plan)}
+      <p class="muted" style="font-size:12.5px;margin-top:8px">${fmtDur(plan.minutes)} · ${plan.tss} TSS planlandı · ${fmtDur(mins)}${tss ? ` · ${tss} TSS` : ''} yapıldı</p>` : ''}
+    <div class="row" style="margin-top:18px"><a class="btn small" href="https://www.strava.com/activities/${a.id}" target="_blank" rel="noopener">Strava'da aç</a></div>`;
   $('#modal').classList.remove('hidden');
+  try {
+    const d = await api('/api/activity/' + a.id);
+    const box = $('#lapBox');
+    if (box) box.innerHTML = lapsView(d, a.sport);
+  } catch {
+    const box = $('#lapBox');
+    if (box) box.innerHTML = '<p class="muted" style="font-size:13px">Aralık verisi alınamadı.</p>';
+  }
 }
 
 // ---------- Ayarlar ----------

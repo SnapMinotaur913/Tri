@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchActivities, exchangeCode } from '../lib/strava.js';
+import { fetchActivities, exchangeCode, fetchActivityDetail } from '../lib/strava.js';
 
 const mock = (body) => {
   const calls = [];
@@ -60,4 +60,23 @@ test('kosu aktivitesi run olarak eslenir', async () => {
   mock([{ id: 43, start_date_local: '2026-08-03T10:00:00Z', sport_type: 'Run', name: 'Kosu', moving_time: 1800, distance: 5000 }]);
   const [a] = await fetchActivities({ accessToken: 'x' }, 75);
   assert.equal(a.sport, 'run');
+});
+
+test('aktivite detayi araliklari grafik icin dondurur', async () => {
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      max_watts: 480,
+      laps: [
+        { name: 'Isınma', moving_time: 600, average_watts: 150, average_heartrate: 120 },
+        { name: 'Sweet Spot 1', moving_time: 1500, average_watts: 205, average_heartrate: 155 },
+      ],
+    }),
+  });
+  const d = await fetchActivityDetail({ accessToken: 'x' }, 99);
+  assert.equal(d.maxWatts, 480);
+  assert.equal(d.laps.length, 2);
+  assert.equal(d.laps[1].minutes, 25);
+  assert.equal(d.laps[1].avgWatts, 205);
+  assert.equal(d.laps[0].avgHr, 120);
 });

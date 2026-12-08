@@ -171,6 +171,13 @@ async function handleApi(pathname, method, body) {
       return jsonRes(dayCalories({ ...state }, body.date || todayISO()));
     }
 
+    const actId = pathname.match(/^\/api\/activity\/(\d+)$/);
+    if (actId && method === 'GET') {
+      state.settings.strava = await S.refreshIfNeeded(state.settings.strava);
+      save(state);
+      return jsonRes(await S.fetchActivityDetail(state.settings.strava, actId[1]));
+    }
+
     return jsonRes({ error: 'Bulunamadi' }, 404);
   } catch (e) {
     return jsonRes({ error: e.message }, 500);

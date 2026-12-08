@@ -153,6 +153,8 @@ main { padding: 24px; max-width: 1240px; margin: 0 auto; }
 .chip.run { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
 .chip.swim { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
 .chip.done { opacity: .55; text-decoration: line-through; }
+.chip.act { font-weight: 500; }
+.chip.more { color: var(--muted); background: transparent; border-style: dashed; text-align: center; }
 .race-dot { color: var(--accent); font-size: 10px; }
 
 /* ---------- Antrenman karti ---------- */
@@ -162,6 +164,8 @@ main { padding: 24px; max-width: 1240px; margin: 0 auto; }
   box-shadow: var(--shadow-xs);
 }
 .sess + .sess { margin-top: 10px; }
+.sess[data-act] { transition: border-color .15s ease; }
+.sess[data-act]:hover { border-color: var(--ring); }
 .sess .bar { width: 3px; border-radius: 99px; align-self: stretch; flex: 0 0 auto; }
 .sess-head { display: flex; gap: 14px; align-items: stretch; }
 .sess.bike .bar { background: var(--bike); }
@@ -174,6 +178,24 @@ main { padding: 24px; max-width: 1240px; margin: 0 auto; }
 .steps td:first-child { color: var(--muted); width: 24px; font-variant-numeric: tabular-nums; }
 .steps td.target { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .steps tr.hi td.target { color: var(--accent); }
+
+/* Antrenman profili: genislik sure, yukseklik yogunluk. */
+.profile {
+  display: flex; align-items: flex-end; gap: 2px;
+  height: 84px; padding: 10px;
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+}
+.profile i { display: block; flex: 1 1 0; min-width: 2px; border-radius: 3px; background: var(--ring); }
+.profile i.easy { background: #c9c9ce; }
+.profile.bike i:not(.easy) { background: var(--bike); }
+.profile.run i:not(.easy) { background: var(--run); }
+.profile.swim i:not(.easy) { background: var(--swim); }
+
+/* Aktivite ozet kutulari */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; }
+.stat-cell { background: var(--panel2); border-radius: 8px; padding: 11px 12px; }
+.stat-cell b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.stat-cell span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 
 /* ---------- Etiket ---------- */
 .badge {
@@ -337,7 +359,13 @@ table.data tr:last-child td { border-bottom: 0; }
   .chip {
     font-size: 9px; line-height: 1.2; padding: 2px 3px; border-radius: 4px;
     white-space: normal; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
   }
+  .profile { height: 62px; padding: 7px; }
+  .stat-grid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+  .stat-cell { padding: 9px 10px; }
+  .stat-cell b { font-size: 15px; }
   .modal { padding: 24px 10px; }
   .modal-card { padding: 18px; }
   table.data { font-size: 12px; }
