@@ -1,0 +1,14 @@
+{
+  "name": "tri-plan",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Triatlon antrenman planlayici - Zwift ve Strava baglantili",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/",
+    "build:web": "node web/build.mjs"
+  },
+  "devDependencies": { "esbuild": "^0.24.2" },
+  "engines": { "node": ">=18" }
+}

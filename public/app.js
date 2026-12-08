@@ -1,0 +1,672 @@
+let S = null;
+let tab = 'calendar';
+let cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
+let foodDate = null;
+let testKind = 'bike';
+let actFilter = 'all';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const SPORT = { bike: 'Bisiklet', run: 'Koşu', swim: 'Yüzme' };
+const RACE_SPORT = { tri: 'Triatlon', bike: 'Bisiklet', run: 'Koşu' };
+const RACE_DIST = {
+  tri: ['Sprint', 'Olimpik', '70.3', 'Ironman'],
+  bike: ['50 km', '100 km', '150 km', '200 km'],
+  run: ['5K', '10K', 'Yarı maraton', 'Maraton'],
+};
+const distanceOptions = (sport) => (RACE_DIST[sport] || RACE_DIST.tri).map((d) => `<option>${d}</option>`).join('');
+const DOW = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function toast(msg, bad = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.style.borderColor = bad ? 'var(--danger)' : 'var(--line)';
+  t.classList.remove('hidden');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.add('hidden'), 3200);
+}
+
+const fmtDur = (min) => (min >= 60 ? `${Math.floor(min / 60)}s ${Math.round(min % 60)}dk` : `${Math.round(min)}dk`);
+const fmtPace = (sec, unit = 'km') => {
+  if (!Number.isFinite(sec)) return '-';
+  return `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}/${unit}`;
+};
+const parsePace = (v) => {
+  const m = String(v).match(/^(\d+):(\d{1,2})$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+};
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => {
+  const d = new Date(s + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return iso(d);
+};
+
+function allSessions() {
+  return (S.plan?.weeks || []).flatMap((w) => w.sessions.map((s) => ({ ...s, weekIndex: w.index, phase: w.phase })));
+}
+function sessionsOn(date) {
+  return allSessions().filter((s) => s.date === date);
+}
+function raceOn(date) {
+  return (S.races || []).find((r) => r.date === date);
+}
+function weekOf(date) {
+  return (S.plan?.weeks || []).find((w) => date >= w.monday && date <= addDays(w.monday, 6));
+}
+function currentWeekIndex() {
+  const i = (S.plan?.weeks || []).findIndex((w) => w.monday === mondayOf(S.today));
+  return i >= 0 ? i : 0;
+}
+
+// ---------- Kabuk ----------
+
+function renderHead() {
+  const w = weekOf(S.today);
+  const doneMin = S.thisWeek?.minutes || 0;
+  const plannedMin = w?.minutes || 0;
+  const ra = S.nextRace;
+  $('#headStats').innerHTML = `
+    <div class="stat"><b>${ra ? ra.days + ' gün' : '—'}</b><span>${ra ? esc(ra.name).slice(0, 22) : 'yarış yok'}</span></div>
+    <div class="stat"><b>${Math.round(doneMin / 60 * 10) / 10} / ${Math.round(plannedMin / 60 * 10) / 10}s</b><span>bu hafta</span></div>
+    <div class="stat"><b>${S.settings.athlete.ftp} W</b><span>FTP</span></div>`;
+}
+
+function mondayOf(date) {
+  const d = new Date(date + 'T12:00:00Z');
+  const dow = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() - (dow - 1));
+  return iso(d);
+}
+
+function render() {
+  renderHead();
+  const v = $('#view');
+  if (tab === 'calendar') v.innerHTML = viewCalendar();
+  if (tab === 'plan') v.innerHTML = viewPlan();
+  if (tab === 'races') v.innerHTML = viewRaces();
+  if (tab === 'food') v.innerHTML = viewFood();
+  if (tab === 'progress') v.innerHTML = viewProgress();
+  if (tab === 'settings') v.innerHTML = viewSettings();
+  if (tab === 'progress') renderTestFields(testKind);
+}
+
+// ---------- Takvim ----------
+
+function viewCalendar() {
+  if (!S.plan) return emptyPlan();
+  const first = new Date(Date.UTC(cal.y, cal.m, 1, 12));
+  const startDow = (first.getUTCDay() || 7) - 1;
+  const start = addDays(iso(first), -startDow);
+  const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  const monthName = first.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  const day = (d) => {
+    const sess = sessionsOn(d);
+    const race = raceOn(d);
+    const out = d.slice(0, 7) !== `${cal.y}-${String(cal.m + 1).padStart(2, '0')}`;
+    const chips = sess.slice(0, 4).map((s) =>
+      `<div class="chip ${s.sport} ${s.done ? 'done' : ''}">${esc(s.title.replace(/^(Bisiklet|Koşu|Yüzme) - /, ''))}</div>`).join('');
+    return `<div class="cal-day ${out ? 'out' : ''} ${d === S.today ? 'today' : ''}" data-date="${d}">
+      <div class="num"><span>${Number(d.slice(8))}</span>${race ? `<span class="race-dot">◆ ${esc(race.priority)}</span>` : ''}</div>
+      ${chips}
+      ${sess.length > 4 ? `<div class="chip">+${sess.length - 4}</div>` : ''}
+    </div>`;
+  };
+
+  const w = weekOf(S.today);
+  return `
+    <div class="cal-head">
+      <h2>${monthName}</h2>
+      <div class="row">
+        <button class="btn ghost small" id="calPrev">‹</button>
+        <button class="btn ghost small" id="calToday">Bugün</button>
+        <button class="btn ghost small" id="calNext">›</button>
+      </div>
+    </div>
+    ${w ? `<p class="muted" style="margin-bottom:14px">Bu hafta: <b class="phase ${w.phase}">${w.phase}</b> · Blok ${w.block} · ${w.weekInBlock}. hafta · ${w.targetHours}s plan · ${w.tss} TSS</p>` : ''}
+    <div class="cal-grid">
+      ${DOW.map((d) => `<div class="cal-dow">${d}</div>`).join('')}
+      ${cells.map(day).join('')}
+    </div>`;
+}
+
+function emptyPlan() {
+  return `<div class="card"><h2>Henüz plan yok</h2>
+    <p class="muted" style="margin:8px 0 16px">Ayarları kontrol et, sonra planı oluştur.</p>
+    <button class="btn" id="genPlan">Planı oluştur</button></div>`;
+}
+
+function openDay(date) {
+  const sess = sessionsOn(date);
+  const race = raceOn(date);
+  const w = weekOf(date);
+  const body = `
+    <h2 style="margin-bottom:4px">${new Date(date + 'T12:00:00Z').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+    <p class="muted" style="margin-bottom:16px">${w ? `Blok ${w.block} · ${w.weekInBlock}. hafta · <span class="phase ${w.phase}">${w.phase}</span>` : ''}</p>
+    ${race ? `<div class="card" style="margin-bottom:12px"><b>◆ ${esc(race.name)}</b><p class="muted">${RACE_SPORT[race.sport] || 'Triatlon'} · ${esc(race.distance)} · ${race.priority} yarış</p></div>` : ''}
+    ${sess.length ? sess.map(sessionCard).join('') : '<p class="muted">Bu gün antrenman yok. Dinlen.</p>'}
+    ${sess.some((s) => s.sport === 'bike') && w ? `<div class="row" style="margin-top:16px"><button class="btn" id="exportWeek">Bu haftayı Zwift\'e yaz</button><span class="muted" style="font-size:12px">Zwift açıksa yeniden başlat.</span></div>` : ''}`;
+  $('#modalBody').innerHTML = body;
+  $('#modal').classList.remove('hidden');
+  const btn = $('#exportWeek');
+  if (btn) btn.onclick = () => exportWeek(w.index);
+}
+
+function sessionCard(s) {
+  const rows = s.steps.map((st, i) => {
+    const hard = !st.ramp && (st.kind === 'ftp' ? st.high >= 0.88 : st.low >= 0.95);
+    return `<tr class="${hard ? 'hi' : ''}">
+      <td>${i + 1}</td>
+      <td>${esc(st.name)}</td>
+      <td class="right">${fmtDur(st.minutes)}</td>
+      <td class="target">${esc(st.target)}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="sess ${s.sport}">
+    <div class="sess-head">
+      <div class="bar"></div>
+      <div style="flex:1">
+        <div class="row" style="gap:8px"><h3>${esc(s.title)}</h3>
+          ${s.done ? '<span class="badge">Strava\'da var ✓</span>' : ''}
+          ${s.actual?.avgWatts ? `<span class="badge">${Math.round(s.actual.avgWatts)} W ort.</span>` : ''}
+        </div>
+        <div class="meta">${fmtDur(s.minutes)} · ${s.tss} TSS · <span class="badge ${s.sport}">${SPORT[s.sport]}</span></div>
+        ${s.note ? `<div class="meta" style="margin-top:6px;color:#8a6d1f">${esc(s.note)}</div>` : ''}
+        <table class="steps">${rows}</table>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function exportWeek(index) {
+  try {
+    const r = await api('/api/zwift/export', { method: 'POST', body: JSON.stringify({ from: index, to: index }) });
+    toast(`${r.count} bisiklet antrenmanı yazıldı → ${r.dir}`);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// ---------- Plan ----------
+
+function viewPlan() {
+  if (!S.plan) return emptyPlan();
+  const weeks = S.plan.weeks.map((w) => `
+    <div class="week">
+      <div class="week-meta">
+        <b>${w.weekInBlock}. hafta · Blok ${w.block}</b>
+        <span>${new Date(w.monday + 'T12:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} · ${w.targetHours}s · ${w.tss} TSS</span>
+        <span><span class="phase ${w.recovery ? 'recovery' : w.phase}">${w.recovery ? 'toparlanma' : w.phase}</span></span>
+      </div>
+      <div class="week-sessions">
+        ${w.sessions.map((s) => `<div class="mini ${s.sport}" title="${fmtDur(s.minutes)} · ${s.tss} TSS">${esc(s.title.replace(/^(Bisiklet|Koşu|Yüzme) - /, ''))} · ${Math.round(s.minutes)}dk</div>`).join('')}
+      </div>
+    </div>`).join('');
+  return `<div class="card">
+    <div class="spread" style="margin-bottom:8px">
+      <h2>${S.settings.planWeeks} haftalık plan</h2>
+      <div class="row">
+        <button class="btn ghost small" id="genPlan">Yeniden oluştur</button>
+        <button class="btn small" id="exportNext4">Önümüzdeki 4 haftayı Zwift'e yaz</button>
+      </div>
+    </div>
+    <p class="muted" style="margin-bottom:12px">3 yükleme haftası + 1 toparlanma haftası. Yüklemede hacim %7 artar ve interval gücü bir kademe çıkar. Toparlanmada güç aynı kalır, hacim %40 düşer.</p>
+    ${weeks}
+  </div>`;
+}
+
+// ---------- Yarışlar ----------
+
+function viewRaces() {
+  const rows = (S.races || []).map((r) => {
+    const days = Math.round((new Date(r.date + 'T12:00:00Z') - new Date(S.today + 'T12:00:00Z')) / 86400000);
+    return `<tr>
+      <td><b>${esc(r.name)}</b> <span class="badge">${RACE_SPORT[r.sport] || 'Triatlon'}</span><div class="muted" style="font-size:12px">${esc(r.notes)}</div></td>
+      <td>${r.date}</td>
+      <td><span class="badge ${r.priority === 'A' ? 'warn' : ''}">${r.priority}</span></td>
+      <td>${esc(r.distance)}</td>
+      <td class="right">${days >= 0 ? days + ' gün' : 'geçti'}</td>
+      <td class="right"><button class="btn ghost small" data-del="${r.id}">Sil</button></td>
+    </tr>`;
+  }).join('');
+
+  return `<div class="grid2">
+    <div class="card">
+      <h2 style="margin-bottom:14px">Yarış ekle</h2>
+      <form id="raceForm">
+        <div class="field"><label>Ad</label><input name="name" required placeholder="Örn. Istanbul Triatlon"></div>
+        <div class="field"><label>Tarih</label><input type="date" name="date" required></div>
+        <div class="field-grid">
+          <div class="field"><label>Spor</label>
+            <select name="sport" id="raceSport">
+              <option value="tri">Triatlon</option>
+              <option value="bike">Bisiklet (gran fondo)</option>
+              <option value="run">Koşu</option>
+            </select>
+          </div>
+          <div class="field"><label>Mesafe</label>
+            <select name="distance" id="raceDistance">${distanceOptions('tri')}</select>
+          </div>
+        </div>
+        <div class="field-grid">
+          <div class="field"><label>Öncelik</label>
+            <select name="priority"><option value="A">A - ana yarış</option><option value="B">B - hazırlık</option><option value="C">C - antrenman</option></select>
+          </div>
+          <div class="field"><label>Not</label><input name="notes" placeholder="Opsiyonel"></div>
+        </div>
+        <button class="btn" type="submit">Ekle</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:8px">Takvim</h2>
+      ${rows ? `<table class="data"><thead><tr><th>Yarış</th><th>Tarih</th><th>Tip</th><th>Mesafe</th><th class="right">Kalan</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="muted">Henüz yarış yok. A yarışı ekle; plan ona göre kurulur.</p>'}
+    </div>
+  </div>`;
+}
+
+// ---------- Beslenme ----------
+
+function viewFood() {
+  const d = foodDate || S.today;
+  const day = foodData(d);
+  const meals = (day.meals || []).map((m, i) => `<div class="meal"><span>${esc(m.name)} · <span class="muted">${esc(m.time || '')}</span></span>
+    <span>${m.kcal} kcal <button data-meal="${i}">×</button></span></div>`).join('');
+  return `<div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <h2>Beslenme</h2>
+      <input type="date" id="foodDate" value="${d}" style="width:auto">
+    </div>
+    <div class="card">
+      <div class="kcal-hero">
+        <div class="kcal-box"><b>${day.intake}</b><span>alınan kcal</span></div>
+        <div class="kcal-box"><b>${day.burn}</b><span>antrenman yakımı</span></div>
+        <div class="kcal-box"><b>${day.target}</b><span>günlük harcama</span></div>
+        <div class="kcal-box"><b style="color:${day.net > 0 ? 'var(--accent)' : 'var(--run)'}">${day.net > 0 ? '+' : ''}${day.net}</b><span>net denge</span></div>
+      </div>
+      <p class="muted" style="margin-top:10px;font-size:12px">Harcama = baz metabolizma ${day.bmr} kcal + günlük hareket + antrenman. Açlık hedefi için net dengeyi -300…-500 aralığında tut.</p>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card">
+        <h3 style="margin-bottom:10px">Öğün ekle</h3>
+        <form id="mealForm">
+          <div class="field"><label>Ne yedin</label><input name="name" required placeholder="Örn. Tavuklu pilav"></div>
+          <div class="field-grid">
+            <div class="field"><label>Kalori</label><input name="kcal" type="number" min="0" required placeholder="650"></div>
+            <div class="field"><label>Saat</label><input name="time" type="time"></div>
+          </div>
+          <button class="btn" type="submit">Ekle</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="spread" style="margin-bottom:10px"><h3>${d} öğünleri</h3><span class="badge">${day.meals.length}</span></div>
+        ${meals || '<p class="muted">Kayıt yok.</p>'}
+        <form id="weightForm" style="margin-top:14px" class="row">
+          <div style="flex:1"><label>Sabah kilosu (kg)</label><input name="weightKg" type="number" step="0.1" value="${day.weightKg || ''}" placeholder="${S.settings.athlete.weightKg}"></div>
+          <button class="btn ghost" type="submit">Kaydet</button>
+        </form>
+      </div>
+    </div>`;
+}
+
+function foodData(date) {
+  const log = S.logs?.[date] || {};
+  const acts = (S.activities || []).filter((a) => a.date === date);
+  const burnAct = acts.reduce((s, a) => s + (a.kcal || 0), 0);
+  const bmr = Math.round(10 * S.settings.athlete.weightKg + 6.25 * S.settings.athlete.heightCm - 5 * S.settings.athlete.age + (S.settings.athlete.sex === 'f' ? -161 : 5));
+  const plannedMin = sessionsOn(date).reduce((s, x) => s + x.minutes, 0);
+  const base = Math.round(bmr * Math.min(1.9, 1.32 + (plannedMin / 60) * 0.03));
+  const intake = Number(log.kcalIn) || (log.meals || []).reduce((s, m) => s + (Number(m.kcal) || 0), 0);
+  return {
+    date, bmr, intake,
+    burn: burnAct,
+    target: base + burnAct,
+    net: intake - (base + burnAct),
+    meals: log.meals || [],
+    weightKg: log.weightKg || null,
+  };
+}
+
+// ---------- Gelisim ----------
+
+function viewProgress() {
+  const weeks = (S.plan?.weeks || []).slice(0, 26);
+  const data = weeks.map((w) => {
+    const acts = (S.activities || []).filter((a) => a.date >= w.monday && a.date <= addDays(w.monday, 6));
+    return {
+      label: w.monday.slice(5),
+      planned: w.minutes,
+      actual: Math.round(acts.reduce((s, a) => s + a.movingSec, 0) / 60),
+      tss: w.tss,
+    };
+  });
+  const max = Math.max(60, ...data.map((d) => Math.max(d.planned, d.actual)));
+  const bw = 100 / Math.max(data.length, 1);
+  const bars = data.map((d, i) => {
+    const x = i * bw;
+    const ph = (d.planned / max) * 100;
+    const ah = (d.actual / max) * 100;
+    return `<rect x="${x + bw * 0.12}%" y="${100 - ph}%" width="${bw * 0.34}%" height="${ph}%" fill="#d3dae3" rx="2"/>
+            <rect x="${x + bw * 0.5}%" y="${100 - ah}%" width="${bw * 0.34}%" height="${ah}%" fill="var(--bike)" rx="2"/>`;
+  }).join('');
+
+  const tests = (S.tests || []).slice().reverse().map((t) => `<tr>
+    <td>${t.at.slice(0, 10)}</td>
+    <td>${t.kind === 'bike' ? 'Bisiklet FTP' : t.kind === 'run' ? 'Koşu eşik' : 'Yüzme CSS'}</td>
+    <td class="right">${t.kind === 'bike' ? Math.round(t.avgWatts * 0.95) + ' W' : t.kind === 'run' ? fmtPace(1800 / t.distanceKm) : fmtPace((t.t400 - t.t200) / 2, '100m')}</td>
+  </tr>`).join('');
+
+  return `<div class="grid2">
+    <div class="card">
+      <h2 style="margin-bottom:4px">Hacim: plan vs gerçek</h2>
+      <p class="muted" style="font-size:12px;margin-bottom:10px">Dakika, hafta bazında.</p>
+      <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none">${bars}</svg>
+      <div class="legend"><span><i style="background:#d3dae3"></i>plan</span><span><i style="background:var(--bike)"></i>Strava</span></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:12px">Testler</h2>
+      ${tests ? `<table class="data"><thead><tr><th>Tarih</th><th>Test</th><th class="right">Sonuç</th></tr></thead><tbody>${tests}</tbody></table>` : '<p class="muted">Test kaydı yok.</p>'}
+      <form id="testForm" style="margin-top:16px">
+        <div class="field"><label>Test tipi</label>
+          <select name="kind" id="testKind">
+            <option value="bike" ${testKind === 'bike' ? 'selected' : ''}>Bisiklet - 20 dk ortalama watt</option>
+            <option value="run" ${testKind === 'run' ? 'selected' : ''}>Koşu - 30 dk mesafe</option>
+            <option value="swim" ${testKind === 'swim' ? 'selected' : ''}>Yüzme - 400m + 200m süre</option>
+          </select>
+        </div>
+        <div id="testFields"></div>
+        <button class="btn" type="submit">Kaydet ve eşikleri güncelle</button>
+      </form>
+    </div>
+  </div>
+  ${activitiesCard()}`;
+}
+
+// ---------- Gecmis antrenmanlar ----------
+
+function activitiesCard() {
+  const acts = (S.activities || [])
+    .filter((a) => actFilter === 'all' || a.sport === actFilter)
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const filters = [['all', 'Tümü'], ['bike', 'Bisiklet'], ['run', 'Koşu'], ['swim', 'Yüzme']];
+  const rows = acts.map((a) => `<tr data-act="${a.id}" style="cursor:pointer">
+      <td>${a.date}</td>
+      <td><span class="badge ${a.sport}">${SPORT[a.sport] || a.sport}</span></td>
+      <td>${esc(a.name)}</td>
+      <td class="right">${fmtDur(a.movingSec / 60)}</td>
+      <td class="right">${a.distanceM ? (a.distanceM / 1000).toFixed(1) + ' km' : '—'}</td>
+    </tr>`).join('');
+  return `<div class="card" style="margin-top:14px">
+    <div class="spread" style="margin-bottom:10px">
+      <h2>Geçmiş antrenmanlar</h2>
+      <div class="row">${filters.map(([f, label]) => `<button class="${actFilter === f ? 'btn' : 'btn ghost'} small" data-actfilter="${f}">${label}</button>`).join('')}</div>
+    </div>
+    ${rows ? `<table class="data"><thead><tr><th>Tarih</th><th>Spor</th><th>Ad</th><th class="right">Süre</th><th class="right">Mesafe</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="muted">Kayıt yok. Üstteki "Strava\'yı çek" ile geçmiş antrenmanları indir.</p>'}
+  </div>`;
+}
+
+function openActivity(id) {
+  const a = (S.activities || []).find((x) => String(x.id) === String(id));
+  if (!a) return;
+  const rows = [
+    ['Tarih', a.date],
+    ['Spor', SPORT[a.sport] || a.sport],
+    ['Süre', fmtDur(a.movingSec / 60)],
+    ['Mesafe', a.distanceM ? (a.distanceM / 1000).toFixed(1) + ' km' : '—'],
+    a.avgWatts ? ['Ortalama güç', Math.round(a.avgWatts) + ' W'] : null,
+    a.npWatts ? ['Normalize güç (NP)', Math.round(a.npWatts) + ' W'] : null,
+    a.avgHr ? ['Ortalama nabız', Math.round(a.avgHr) + ' bpm'] : null,
+    a.maxHr ? ['Maks nabız', Math.round(a.maxHr) + ' bpm'] : null,
+    a.elevationM ? ['İrtifa kazancı', Math.round(a.elevationM) + ' m'] : null,
+    a.kcal ? ['Kalori', Math.round(a.kcal) + ' kcal'] : null,
+  ].filter(Boolean).map(([k, v]) => `<tr><td class="muted">${k}</td><td class="right">${esc(v)}</td></tr>`).join('');
+  $('#modalBody').innerHTML = `
+    <h2 style="margin-bottom:4px">${esc(a.name)}</h2>
+    <p class="muted" style="margin-bottom:14px">${a.date} · ${SPORT[a.sport] || a.sport}</p>
+    <table class="data">${rows}</table>
+    <div class="row" style="margin-top:16px"><a class="btn small" href="https://www.strava.com/activities/${a.id}" target="_blank" rel="noopener">Strava'da aç</a></div>`;
+  $('#modal').classList.remove('hidden');
+}
+
+// ---------- Ayarlar ----------
+
+function viewSettings() {
+  const a = S.settings.athlete;
+  const st = S.settings.strava;
+  const cbDomain = window.TriPlanWeb ? location.hostname : 'localhost';
+  return `<div class="grid2">
+    <div class="card">
+      <h2 style="margin-bottom:14px">Sporcu</h2>
+      <form id="settingsForm">
+        <div class="field-grid">
+          <div class="field"><label>Kilo (kg)</label><input name="weightKg" type="number" step="0.1" value="${a.weightKg}"></div>
+          <div class="field"><label>Boy (cm)</label><input name="heightCm" type="number" value="${a.heightCm}"></div>
+          <div class="field"><label>Yaş</label><input name="age" type="number" value="${a.age}"></div>
+          <div class="field"><label>Cinsiyet</label><select name="sex"><option value="m" ${a.sex === 'm' ? 'selected' : ''}>Erkek</option><option value="f" ${a.sex === 'f' ? 'selected' : ''}>Kadın</option></select></div>
+        </div>
+        <div class="field-grid">
+          <div class="field"><label>Bisiklet FTP (W)</label><input name="ftp" type="number" value="${a.ftp}"></div>
+          <div class="field"><label>Koşu eşik tempo (dk:sn/km)</label><input name="runPace" value="${fmtPace(a.runPaceSec).replace('/km', '')}"></div>
+          <div class="field"><label>Yüzme CSS (dk:sn/100m)</label><input name="css" value="${fmtPace(a.cssSec100, '100m').replace('/100m', '')}"></div>
+        </div>
+        <div class="field-grid">
+          <div class="field"><label>Başlangıç haftalık saat</label><input name="weeklyHoursStart" type="number" step="0.5" value="${S.settings.weeklyHoursStart}"></div>
+          <div class="field"><label>Plan uzunluğu (hafta)</label><input name="planWeeks" type="number" min="4" max="52" value="${S.settings.planWeeks}"></div>
+        </div>
+        <button class="btn" type="submit">Kaydet</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:14px">Bağlantılar</h2>
+      <div class="field"><label>Zwift workout klasörü</label><input id="zwiftDir" value="${esc(S.zwiftDir || '')}" placeholder="~/Documents/Zwift/Workouts/…"></div>
+      <p class="muted" style="font-size:12px;margin-bottom:14px">Bisiklet antrenmanları .zwo dosyası olarak buraya yazılır. Zwift'i yeniden başlatınca görünür.</p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <h3 style="margin-bottom:10px">Strava ${S.stravaConnected ? '<span class="badge">bağlı</span>' : '<span class="badge warn">bağlı değil</span>'}</h3>
+      <div class="field-grid">
+        <div class="field"><label>Client ID</label><input id="stravaId" value="${esc(st.clientId || '')}"></div>
+        <div class="field"><label>Client Secret</label><input id="stravaSecret" type="password" value="${esc(st.clientSecret || '')}"></div>
+      </div>
+      <p class="muted" style="font-size:12px;margin-bottom:10px">strava.com/settings/api → Authorization Callback Domain: <code>${cbDomain}</code>. Bilgileri girip "Strava'ya bağlan"a basın.</p>
+      <div class="row">
+        <button class="btn ghost small" id="saveStrava">Kaydet</button>
+        <a class="btn small" href="/api/strava/auth">Strava'ya bağlan</a>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------- Olaylar ----------
+
+document.addEventListener('click', async (e) => {
+  const authLink = e.target.closest('a[href="/api/strava/auth"]');
+  if (authLink) {
+    e.preventDefault();
+    const clientId = $('#stravaId').value.trim();
+    const clientSecret = $('#stravaSecret').value.trim();
+    if (!clientId || !clientSecret) { toast('Client ID ve Client Secret gerekli', true); return; }
+    try {
+      S = await api('/api/settings', { method: 'POST', body: JSON.stringify({
+        strava: { ...S.settings.strava, clientId, clientSecret },
+      }) });
+    } catch (err) { toast(err.message, true); return; }
+    let redirect = null;
+    if (window.TriPlan) redirect = 'http://localhost:7777/api/strava/callback';
+    else if (window.TriPlanWeb) redirect = location.origin + '/api/strava-callback';
+    if (redirect) {
+      const q = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirect,
+        response_type: 'code',
+        scope: 'activity:read_all',
+      });
+      location.href = 'https://www.strava.com/oauth/authorize?' + q;
+    } else {
+      location.href = '/api/strava/auth';
+    }
+    return;
+  }
+  const t = e.target.closest('[data-tab]');
+  if (t) {
+    tab = t.dataset.tab;
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b === t));
+    render();
+    return;
+  }
+  const af = e.target.closest('[data-actfilter]');
+  if (af) {
+    actFilter = af.dataset.actfilter;
+    render();
+    return;
+  }
+  const actRow = e.target.closest('[data-act]');
+  if (actRow) return openActivity(actRow.dataset.act);
+  const day = e.target.closest('.cal-day');
+  if (day) return openDay(day.dataset.date);
+  if (e.target.id === 'calPrev' || e.target.id === 'calNext') {
+    cal.m += e.target.id === 'calNext' ? 1 : -1;
+    if (cal.m > 11) { cal.m = 0; cal.y++; }
+    if (cal.m < 0) { cal.m = 11; cal.y--; }
+    render();
+  }
+  if (e.target.id === 'calToday') { cal = { y: new Date().getFullYear(), m: new Date().getMonth() }; render(); }
+  if (e.target.id === 'genPlan') {
+    try { S = await api('/api/plan', { method: 'POST', body: '{}' }); render(); toast('Plan oluşturuldu'); }
+    catch (err) { toast(err.message, true); }
+  }
+  if (e.target.id === 'exportNext4') {
+    const from = currentWeekIndex();
+    try {
+      const r = await api('/api/zwift/export', { method: 'POST', body: JSON.stringify({ from, to: from + 3 }) });
+      toast(`${r.count} dosya yazıldı → ${r.dir}`);
+    } catch (err) { toast(err.message, true); }
+  }
+  if (e.target.id === 'btnExportAll') {
+    const from = currentWeekIndex();
+    e.target.disabled = true;
+    try {
+      const r = await api('/api/zwift/export', { method: 'POST', body: JSON.stringify({ from, to: from + 3 }) });
+      toast(`${r.count} dosya yazıldı → ${r.dir}`);
+    } catch (err) { toast(err.message, true); }
+    e.target.disabled = false;
+  }
+  if (e.target.id === 'btnSync') {
+    e.target.disabled = true;
+    try {
+      const r = await api('/api/strava/sync', { method: 'POST', body: '{}' });
+      S = r.snapshot; render(); toast(`${r.count} aktivite alındı`);
+    } catch (err) { toast(err.message, true); }
+    e.target.disabled = false;
+  }
+  if (e.target.id === 'saveStrava') {
+    try {
+      S = await api('/api/settings', { method: 'POST', body: JSON.stringify({
+        strava: { ...S.settings.strava, clientId: $('#stravaId').value.trim(), clientSecret: $('#stravaSecret').value.trim() },
+      }) });
+      render(); toast('Strava bilgileri kaydedildi');
+    } catch (err) { toast(err.message, true); }
+  }
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    try { S = await api('/api/races/' + del.dataset.del, { method: 'DELETE' }); render(); toast('Yarış silindi'); }
+    catch (err) { toast(err.message, true); }
+  }
+  const mealBtn = e.target.closest('[data-meal]');
+  if (mealBtn) {
+    const d = foodDate || S.today;
+    const meals = (S.logs?.[d]?.meals || []).slice();
+    meals.splice(Number(mealBtn.dataset.meal), 1);
+    await saveLog({ date: d, meals });
+  }
+});
+
+document.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const fd = Object.fromEntries(new FormData(f));
+
+  if (f.id === 'raceForm') {
+    try { S = await api('/api/races', { method: 'POST', body: JSON.stringify(fd) }); render(); toast('Yarış eklendi, plan güncellendi'); }
+    catch (err) { toast(err.message, true); }
+  }
+  if (f.id === 'mealForm') {
+    const d = foodDate || S.today;
+    const meals = [...(S.logs?.[d]?.meals || []), { name: fd.name, kcal: Number(fd.kcal), time: fd.time }];
+    await saveLog({ date: d, meals });
+  }
+  if (f.id === 'weightForm') {
+    await saveLog({ date: foodDate || S.today, weightKg: Number(fd.weightKg) });
+  }
+  if (f.id === 'settingsForm') {
+    const body = {
+      weightKg: Number(fd.weightKg), heightCm: Number(fd.heightCm), age: Number(fd.age), sex: fd.sex,
+      ftp: Number(fd.ftp),
+      runPaceSec: parsePace(fd.runPace) || S.settings.athlete.runPaceSec,
+      cssSec100: parsePace(fd.css) || S.settings.athlete.cssSec100,
+    };
+    try {
+      S = await api('/api/settings', { method: 'POST', body: JSON.stringify({ athlete: body, weeklyHoursStart: Number(fd.weeklyHoursStart), planWeeks: Number(fd.planWeeks) }) });
+      await api('/api/plan', { method: 'POST', body: '{}' });
+      S = await api('/api/state');
+      render(); toast('Ayarlar kaydedildi, plan yenilendi');
+    } catch (err) { toast(err.message, true); }
+  }
+  if (f.id === 'testForm') {
+    const body = { kind: fd.kind };
+    if (fd.kind === 'bike') body.avgWatts = Number(fd.avgWatts);
+    if (fd.kind === 'run') body.distanceKm = Number(fd.distanceKm);
+    if (fd.kind === 'swim') { body.t400 = parsePace(fd.t400); body.t200 = parsePace(fd.t200); }
+    try { S = await api('/api/tests', { method: 'POST', body: JSON.stringify(body) }); render(); toast('Test kaydedildi'); }
+    catch (err) { toast(err.message, true); }
+  }
+});
+
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'foodDate') { foodDate = e.target.value; tab = 'food'; render(); }
+  if (e.target.id === 'testKind') { testKind = e.target.value; renderTestFields(testKind); }
+  if (e.target.id === 'raceSport') $('#raceDistance').innerHTML = distanceOptions(e.target.value);
+});
+
+async function saveLog(body) {
+  try {
+    await api('/api/logs', { method: 'POST', body: JSON.stringify({ ...body, kcalIn: undefined }) });
+    S = await api('/api/state');
+    tab = 'food'; render();
+    toast('Kaydedildi');
+  } catch (err) { toast(err.message, true); }
+}
+
+function renderTestFields(kind) {
+  const box = $('#testFields');
+  if (!box) return;
+  if (kind === 'bike') box.innerHTML = `<div class="field"><label>20 dk ortalama watt</label><input name="avgWatts" type="number" required></div>`;
+  if (kind === 'run') box.innerHTML = `<div class="field"><label>30 dk mesafe (km)</label><input name="distanceKm" type="number" step="0.01" required></div>`;
+  if (kind === 'swim') box.innerHTML = `<div class="field-grid"><div class="field"><label>400m süre (dk:sn)</label><input name="t400" placeholder="6:40" required></div><div class="field"><label>200m süre (dk:sn)</label><input name="t200" placeholder="3:10" required></div></div>`;
+}
+
+$('#modalClose').onclick = () => $('#modal').classList.add('hidden');
+$('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); };
+
+// ---------- Baslat ----------
+
+(async function init() {
+  try {
+    S = await api('/api/state');
+    const p = new URLSearchParams(location.search);
+    if (p.get('strava') === 'ok') toast('Strava bağlandı');
+    if (p.get('strava') === 'error') toast('Strava bağlanamadı: ' + (p.get('reason') || 'bilinmeyen hata'), true);
+    render();
+  } catch (e) {
+    $('#view').innerHTML = `<div class="card">Sunucuya ulaşılamadı: ${esc(e.message)}</div>`;
+  }
+})();

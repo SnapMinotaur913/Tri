@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tri Plan</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo">▲</span>
+    <div>
+      <h1>Tri Plan</h1>
+      <p class="sub" id="subtitle">Yarış odaklı triatlon planı</p>
+    </div>
+  </div>
+  <div class="head-stats" id="headStats"></div>
+  <div class="head-actions">
+    <button id="btnSync" class="btn ghost">Strava'yı çek</button>
+    <button id="btnExportAll" class="btn">Zwift'e yaz</button>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button data-tab="calendar" class="active">Takvim</button>
+  <button data-tab="plan">Plan</button>
+  <button data-tab="races">Yarışlar</button>
+  <button data-tab="food">Beslenme</button>
+  <button data-tab="progress">Gelişim</button>
+  <button data-tab="settings">Ayarlar</button>
+</nav>
+
+<main id="view"><p class="muted">Yükleniyor…</p></main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <button class="modal-close" id="modalClose">×</button>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

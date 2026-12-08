@@ -1,0 +1,11 @@
+# Kisisel veri ve gizli anahtarlar
+data/
+android/debug.keystore
+
+# Uretilen dosyalar
+dist/
+android/build/
+web/dist/
+node_modules/
+.vercel/
+.DS_Store
