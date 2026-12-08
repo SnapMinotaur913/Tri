@@ -440,6 +440,237 @@ function foodData(date) {
 
 // ---------- Gelisim ----------
 
+const sumBy = (arr, f) => arr.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+const h1 = (v) => Math.round(v * 10) / 10;
+const dShort = (s) => s.slice(5);
+const fmtClock = (sec) => {
+  const s = Math.round(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+};
+
+function latestWeight() {
+  const logs = Object.entries(S.logs || {}).filter(([, l]) => l.weightKg).sort((a, b) => a[0].localeCompare(b[0]));
+  return logs.at(-1)?.[1].weightKg || S.settings.athlete.weightKg;
+}
+
+function activitySummary() {
+  const acts = S.activities || [];
+  const days = new Set(acts.map((a) => a.date));
+  let streak = 0;
+  for (let d = days.has(S.today) ? S.today : addDays(S.today, -1); days.has(d); d = addDays(d, -1)) streak++;
+  const start = addDays(S.today, -27);
+  const planned = allSessions().filter((x) => x.date >= start && x.date <= S.today);
+  const sessions = allSessions();
+  return {
+    count: acts.length,
+    sec: sumBy(acts, (a) => a.movingSec),
+    km: sumBy(acts, (a) => a.distanceM) / 1000,
+    kcal: sumBy(acts, (a) => a.kcal),
+    streak,
+    adherence: planned.length ? Math.round((planned.filter((x) => x.done).length / planned.length) * 100) : null,
+    done: sessions.filter((x) => x.done).length,
+    sessions: sessions.length,
+  };
+}
+
+function sparkLine(values, dates, { color, fmt, invert = false }) {
+  if (values.length < 2) return '<div class="spark empty">Veri yok</div>';
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const lo = min === max ? min - 1 : min;
+  const hi = min === max ? max + 1 : max;
+  const pts = values.map((v, i) => {
+    const x = 3 + (i * 94) / (values.length - 1);
+    let t = (v - lo) / (hi - lo);
+    if (invert) t = 1 - t;
+    return `${x.toFixed(1)},${(4 + (1 - t) * 32).toFixed(1)}`;
+  }).join(' ');
+  return `<div class="spark">
+    <div class="spark-plot">
+      <span class="spark-y top">${fmt(invert ? min : max)}</span><span class="spark-y bot">${fmt(invert ? max : min)}</span>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    </div>
+    <div class="spark-dates"><span>${dShort(dates[0])}</span><span>${dShort(dates.at(-1))}</span></div>
+  </div>`;
+}
+
+function sparkBars(values, { from, to }) {
+  if (!values.some((v) => v > 0)) return '<div class="spark empty">Veri yok</div>';
+  const max = Math.max(...values, 1);
+  const bw = 100 / values.length;
+  const bars = values.map((v, i) => {
+    const h = (v / max) * 32;
+    return `<rect x="${(i * bw + bw * 0.22).toFixed(2)}" y="${(40 - h).toFixed(2)}" width="${(bw * 0.56).toFixed(2)}" height="${h.toFixed(2)}" fill="var(--bike)"/>`;
+  }).join('');
+  const labels = values.map((v, i) => `<span class="bar-lab" style="left:${((i + 0.5) * bw).toFixed(2)}%;bottom:calc(${((v / max) * 80).toFixed(2)}% + 2px)">${v >= 0.1 ? h1(v) + 'h' : v ? '<0.1h' : ''}</span>`).join('');
+  return `<div class="spark">
+    <div class="spark-plot">
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none">${bars}</svg>${labels}
+    </div>
+    <div class="spark-dates"><span>${from}</span><span>${to}</span></div>
+  </div>`;
+}
+
+const chartTile = (title, sub, chart) => `<div class="chart-tile">
+  <h4>${title}</h4><p class="muted chart-sub">${sub}</p>${chart}
+</div>`;
+
+function seasonCard() {
+  const acts = (S.activities || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const weeks = Array.from({ length: 8 }, (_, i) => addDays(mondayOf(S.today), (i - 7) * 7));
+  const volume = weeks.map((m) => sumBy(acts.filter((a) => a.date >= m && a.date <= addDays(m, 6)), (a) => a.movingSec) / 3600);
+  const bikes = acts.filter((a) => a.sport === 'bike' && (a.avgWatts || a.npWatts)).slice(-14);
+  const hr = acts.filter((a) => a.avgHr).slice(-14);
+  const runs = acts.filter((a) => a.sport === 'run' && a.distanceM > 1000 && a.movingSec > 0).slice(-14);
+  const since = S.settings.strava?.sinceDate || '2026-08-01';
+  const sinceLabel = `${Number(since.slice(8))} ${MONTHS[Number(since.slice(5, 7)) - 1]} ${since.slice(0, 4)}`;
+  return `<div class="card" style="margin-top:14px">
+    <div class="spread"><h2>Sezon grafiği</h2><span class="badge">Veri: ${sinceLabel}'dan beri</span></div>
+    <p class="muted" style="font-size:12px;margin-top:4px">Hacim son 8 hafta, çizgiler son 14 antrenman.</p>
+    <div class="chart-grid">
+      ${chartTile('Haftalık hacim (saat)', 'Son 8 hafta', sparkBars(volume, { from: dShort(weeks[0]), to: dShort(S.today) }))}
+      ${chartTile('Ortalama güç (W)', 'Son 14 bisiklet', sparkLine(bikes.map((a) => a.avgWatts || a.npWatts), bikes.map((a) => a.date), { color: 'var(--bike)', fmt: (v) => Math.round(v) + ' W' }))}
+      ${chartTile('Ortalama nabız (bpm)', 'Son 14 antrenman', sparkLine(hr.map((a) => a.avgHr), hr.map((a) => a.date), { color: '#e11d48', fmt: (v) => Math.round(v) }))}
+      ${chartTile('Koşu temposu (dk/km)', 'Son 14 koşu', sparkLine(runs.map((a) => a.movingSec / (a.distanceM / 1000)), runs.map((a) => a.date), { color: 'var(--run)', fmt: (v) => fmtPace(v).replace('/km', ''), invert: true }))}
+    </div>
+  </div>`;
+}
+
+function prCard() {
+  const a = S.settings.athlete;
+  const runs = (S.activities || []).filter((x) => x.sport === 'run' && x.distanceM > 0 && x.movingSec > 0);
+  const best = runs.map((x) => ({ x, eq: x.movingSec * Math.pow(10000 / x.distanceM, 1.06) })).sort((u, v) => u.eq - v.eq)[0];
+  const est = (m) => (best ? fmtClock(best.x.movingSec * Math.pow(m / best.x.distanceM, 1.06)) : '—');
+  const rows = [
+    ['FTP', `${a.ftp} W`],
+    ['5 km', est(5000)],
+    ['10 km', est(10000)],
+    ['Yarı maraton', est(21097.5)],
+    ['Maraton', est(42195)],
+    ['Kilo', `${latestWeight()} kg`],
+  ];
+  return `<div class="card">
+    <h3 class="kicker">Kişisel rekorlar</h3>
+    ${rows.map(([k, v]) => `<div class="rank"><span>${k}</span><b>${v}</b></div>`).join('')}
+    <p class="muted tiny">${best ? `Riegel tahmini · taban ${h1(best.x.distanceM / 1000)} km · ${fmtPace(best.x.movingSec / (best.x.distanceM / 1000))}` : 'Koşu kaydı yok; süreler tahmin edilemiyor.'}</p>
+  </div>`;
+}
+
+function goalCard() {
+  const s = activitySummary();
+  const acts = (S.activities || []).filter((x) => x.date > addDays(S.today, -28) && x.date <= S.today);
+  const avg = sumBy(acts, (x) => x.movingSec) / 3600 / 4;
+  const target = Number(S.settings.weeklyHoursStart) || 8;
+  const pct = Math.min(100, Math.round((avg / target) * 100));
+  return `<div class="card">
+    <h3 class="kicker">Hedef ilerleme</h3>
+    <div class="rank"><span>Haftalık hedef</span><b>${target} sa</b></div>
+    <div class="rank"><span>Son 4 hafta ortalaması</span><b>${h1(avg)} sa</b></div>
+    <div class="rank"><span>Hedefe kalan</span><b>${h1(Math.max(0, target - avg))} sa</b></div>
+    <div class="rank"><span>28 gün uyumu</span><b>${s.adherence === null ? '—' : '%' + s.adherence}</b></div>
+    <div class="meter"><i style="width:${pct}%"></i></div>
+    <p class="muted tiny">%${pct} · hedefe ulaşma</p>
+  </div>`;
+}
+
+function keyCard() {
+  const a = S.settings.athlete;
+  const lastRun = (S.activities || []).filter((x) => x.sport === 'run' && x.distanceM > 0).sort((u, v) => u.date.localeCompare(v.date)).at(-1);
+  const rows = [
+    ['Güncel FTP', `${a.ftp} W`],
+    ['Kilo', `${latestWeight()} kg`],
+    ['Eşik tempo', fmtPace(a.runPaceSec)],
+    ['Yüzme eşiği', fmtPace(a.cssSec100, '100m')],
+    ['Haftalık hedef', `${S.settings.weeklyHoursStart} sa`],
+    ['Son koşu', lastRun ? `${h1(lastRun.distanceM / 1000)} km · ${fmtPace(lastRun.movingSec / (lastRun.distanceM / 1000))}` : '—'],
+  ];
+  return `<div class="card"><h3 class="kicker">Anahtar veriler</h3>${rows.map(([k, v]) => `<div class="rank"><span>${k}</span><b>${v}</b></div>`).join('')}</div>`;
+}
+
+function monthlyCard() {
+  const now = new Date(S.today + 'T12:00:00Z');
+  const ms = Array.from({ length: 5 }, (_, i) => {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 4 + i, 1));
+    const key = d.toISOString().slice(0, 7);
+    return {
+      name: MONTHS[d.getUTCMonth()].slice(0, 3),
+      hours: sumBy((S.activities || []).filter((x) => x.date.startsWith(key)), (x) => x.movingSec) / 3600,
+    };
+  });
+  const max = Math.max(...ms.map((m) => m.hours), 1);
+  return `<div class="card">
+    <h3 class="kicker">Aylık hacim (saat)</h3>
+    <div class="months">
+      ${ms.map((m) => `<div class="month-col"><span class="month-val">${m.hours ? h1(m.hours) : '—'}</span><div class="month-track">${m.hours ? `<div class="month-bar" style="height:${Math.round((m.hours / max) * 100)}%"></div>` : ''}</div><span class="month-name">${m.name}</span></div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function disciplineCard() {
+  const acts = S.activities || [];
+  return `<div class="card">
+    <h3 class="kicker">Disiplin dağılımı</h3>
+    ${['bike', 'run', 'swim'].map((sp) => {
+      const n = acts.filter((x) => x.sport === sp).length;
+      const pct = acts.length ? Math.round((n / acts.length) * 100) : 0;
+      return `<div class="disc-row"><span><i class="disc-dot" style="background:var(--${sp})"></i>${SPORT[sp]}</span><span class="muted">${n} · %${pct}</span></div>
+        <div class="meter"><i class="${sp}" style="width:${pct}%"></i></div>`;
+    }).join('')}
+  </div>`;
+}
+
+function bestPowerCard() {
+  const rows = (S.activities || [])
+    .filter((x) => x.sport === 'bike' && (x.npWatts || x.avgWatts))
+    .sort((u, v) => (v.npWatts || v.avgWatts) - (u.npWatts || u.avgWatts))
+    .slice(0, 5)
+    .map((x) => `<div class="rank"><span>${dShort(x.date)} · ${h1((x.distanceM || 0) / 1000)} km</span><b>${Math.round(x.npWatts || x.avgWatts)} W</b></div>`)
+    .join('');
+  return `<div class="card"><h3 class="kicker">En iyi güçler</h3>${rows || '<p class="muted tiny">Bisiklet kaydı yok.</p>'}</div>`;
+}
+
+function bestRunCard() {
+  const rows = (S.activities || [])
+    .filter((x) => x.sport === 'run' && x.distanceM >= 3000 && x.movingSec > 0)
+    .sort((u, v) => u.movingSec / u.distanceM - v.movingSec / v.distanceM)
+    .slice(0, 5)
+    .map((x) => `<div class="rank"><span>${h1(x.distanceM / 1000)} km · ${dShort(x.date)}</span><b>${fmtPace(x.movingSec / (x.distanceM / 1000))}</b></div>`)
+    .join('');
+  return `<div class="card"><h3 class="kicker">En iyi koşular</h3>${rows || '<p class="muted tiny">Koşu kaydı yok.</p>'}</div>`;
+}
+
+function hrCard() {
+  const rows = (S.activities || [])
+    .filter((x) => x.maxHr)
+    .sort((u, v) => v.maxHr - u.maxHr)
+    .slice(0, 5)
+    .map((x) => `<div class="rank"><span>${dShort(x.date)} · ${esc(x.name || SPORT[x.sport] || '')}</span><b>${x.maxHr} bpm</b></div>`)
+    .join('');
+  return `<div class="card"><h3 class="kicker">En yüksek nabızlar</h3>${rows || '<p class="muted tiny">Nabız kaydı yok.</p>'}</div>`;
+}
+
+function progressDashboard() {
+  const s = activitySummary();
+  const cells = [
+    ['Aktivite', s.count],
+    ['Toplam süre', `${h1(s.sec / 3600)} sa`],
+    ['Mesafe', `${Math.round(s.km).toLocaleString('tr-TR')} km`],
+    ['Yakılan', `${Math.round(s.kcal / 1000)} bin kcal`],
+    ['Seri', `${s.streak} gün`],
+    ['Uyum', s.adherence === null ? '—' : `%${s.adherence}`],
+    ['Bu hafta', `${h1((S.thisWeek?.minutes || 0) / 60)} sa`],
+    ['Tamamlanan', `${s.done} / ${s.sessions}`],
+  ].map(([k, v]) => `<div class="stat-cell"><b>${v}</b><span>${k}</span></div>`).join('');
+  return `<div class="card" style="padding:12px"><div class="stat-grid">${cells}</div></div>
+    ${(S.activities || []).length ? '' : '<p class="muted" style="font-size:12.5px;margin-top:10px">Grafikler için Strava\'yı bağla ve “Strava\'yı çek”e bas.</p>'}
+    ${seasonCard()}
+    <div class="grid4" style="margin-top:14px">${prCard()}${goalCard()}${keyCard()}${monthlyCard()}</div>
+    <div class="grid4" style="margin-top:14px">${disciplineCard()}${bestPowerCard()}${bestRunCard()}${hrCard()}</div>`;
+}
+
 function viewProgress() {
   const data = volumeRows();
   const max = Math.max(60, ...data.map((d) => Math.max(d.planned, d.actual)));
@@ -472,7 +703,8 @@ function viewProgress() {
     <td class="right">${t.kind === 'bike' ? Math.round(t.avgWatts * 0.95) + ' W' : t.kind === 'run' ? fmtPace(1800 / t.distanceKm) : fmtPace((t.t400 - t.t200) / 2, '100m')}</td>
   </tr>`).join('');
 
-  return `<div class="grid2">
+  return `${progressDashboard()}
+  <div class="grid2" style="margin-top:14px">
     <div class="card">
       <h2 style="margin-bottom:4px">Hacim: plan vs gerçek</h2>
       <p class="muted" style="font-size:12px;margin-bottom:10px">${sinceLabel}'dan itibaren dakika, hafta bazında. Haftalar pazartesi başlar.</p>

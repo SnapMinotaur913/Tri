@@ -197,6 +197,44 @@ main { padding: 24px; max-width: 1240px; margin: 0 auto; }
 .stat-cell b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .stat-cell span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 
+/* ---------- Gelisim panosu ---------- */
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kicker { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+.tiny { font-size: 12px; margin-top: 8px; }
+.rank {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.rank:last-of-type { border-bottom: 0; }
+.rank span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter { height: 8px; border-radius: 999px; background: var(--panel2); overflow: hidden; margin: 8px 0 6px; }
+.meter i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.meter i.bike { background: var(--bike); }
+.meter i.run { background: var(--run); }
+.meter i.swim { background: var(--swim); }
+.disc-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; margin-top: 8px; }
+.disc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.chart-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.chart-tile { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+.chart-tile h4 { margin: 0; font-size: 10.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.chart-sub { font-size: 11px; margin-top: 2px; }
+.spark { margin-top: 14px; }
+.spark-plot { position: relative; height: 84px; }
+.spark-plot svg { width: 100%; height: 100%; display: block; }
+.spark.empty { display: flex; align-items: center; justify-content: center; height: 84px; font-size: 12px; color: var(--muted); border: 1px dashed var(--border); border-radius: 6px; }
+.spark-y { position: absolute; left: 0; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spark-y.top { top: -2px; }
+.spark-y.bot { bottom: 0; }
+.spark-dates { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.bar-lab { position: absolute; transform: translateX(-50%); font-size: 9px; line-height: 1; color: var(--muted); white-space: nowrap; }
+.months { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
+.month-col { display: flex; flex-direction: column; justify-content: flex-end; height: 132px; text-align: center; }
+.month-val { font-size: 10.5px; color: var(--muted); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.month-track { height: 82px; display: flex; align-items: flex-end; }
+.month-bar { width: 100%; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, #fbbf24, var(--bike)); min-height: 2px; }
+.month-name { font-size: 10.5px; color: var(--muted); margin-top: 5px; }
+
 /* ---------- Etiket ---------- */
 .badge {
   display: inline-flex; align-items: center;
@@ -360,6 +398,10 @@ table.data tr:last-child td { border-bottom: 0; }
 .hidden { display: none; }
 
 /* Dar ekran: masaustu duzeni korunur, yalnizca sigdirilir. */
+@media (max-width: 1100px) {
+  .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
   header { flex-wrap: wrap; gap: 10px; padding: 10px 14px; }
   .brand { width: 100%; }
@@ -391,6 +433,8 @@ table.data tr:last-child td { border-bottom: 0; }
   .stat-grid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
   .stat-cell { padding: 9px 10px; }
   .stat-cell b { font-size: 15px; }
+  .grid4 { grid-template-columns: 1fr; }
+  .chart-grid { grid-template-columns: 1fr; }
   .modal { padding: 24px 10px; }
   .modal-card { padding: 18px; }
   table.data { font-size: 12px; }
