@@ -183,7 +183,7 @@ function sessionCard(s) {
           ${s.actual?.avgWatts ? `<span class="badge">${Math.round(s.actual.avgWatts)} W ort.</span>` : ''}
         </div>
         <div class="meta">${fmtDur(s.minutes)} · ${s.tss} TSS · <span class="badge ${s.sport}">${SPORT[s.sport]}</span></div>
-        ${s.note ? `<div class="meta" style="margin-top:6px;color:#8a6d1f">${esc(s.note)}</div>` : ''}
+        ${s.note ? `<div class="meta" style="margin-top:6px;color:var(--accent)">${esc(s.note)}</div>` : ''}
         <table class="steps">${rows}</table>
       </div>
     </div>
@@ -356,7 +356,7 @@ function viewProgress() {
     const x = i * bw;
     const ph = (d.planned / max) * 100;
     const ah = (d.actual / max) * 100;
-    return `<rect x="${x + bw * 0.12}%" y="${100 - ph}%" width="${bw * 0.34}%" height="${ph}%" fill="#d3dae3" rx="2"/>
+    return `<rect x="${x + bw * 0.12}%" y="${100 - ph}%" width="${bw * 0.34}%" height="${ph}%" fill="var(--line)" rx="2"/>
             <rect x="${x + bw * 0.5}%" y="${100 - ah}%" width="${bw * 0.34}%" height="${ah}%" fill="var(--bike)" rx="2"/>`;
   }).join('');
 
@@ -371,7 +371,7 @@ function viewProgress() {
       <h2 style="margin-bottom:4px">Hacim: plan vs gerçek</h2>
       <p class="muted" style="font-size:12px;margin-bottom:10px">Dakika, hafta bazında.</p>
       <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none">${bars}</svg>
-      <div class="legend"><span><i style="background:#d3dae3"></i>plan</span><span><i style="background:var(--bike)"></i>Strava</span></div>
+      <div class="legend"><span><i style="background:var(--line)"></i>plan</span><span><i style="background:var(--bike)"></i>Strava</span></div>
     </div>
     <div class="card">
       <h2 style="margin-bottom:12px">Testler</h2>
