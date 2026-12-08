@@ -4,6 +4,7 @@ let cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
 let foodDate = null;
 let testKind = 'bike';
 let actFilter = 'all';
+let raceCat = 'all';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -16,6 +17,14 @@ const RACE_DIST = {
 };
 const distanceOptions = (sport) => (RACE_DIST[sport] || RACE_DIST.tri).map((d) => `<option>${d}</option>`).join('');
 const DOW = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const RACE_CAT = { road: 'Yol', trail: 'Trail', ultra: 'Ultra', bike: 'Bisiklet' };
+const EQ_TYPES = { bike: 'Bisiklet', run: 'Koşu', swim: 'Yüzme', gear: 'Giyim', other: 'Diğer' };
+const EQ_STATUS = {
+  have: ['good', 'Var'],
+  need: ['warn', 'Yok'],
+  want: ['bike', 'Almak istiyorum'],
+};
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -73,6 +82,27 @@ function currentWeekIndex() {
   return i >= 0 ? i : 0;
 }
 
+// Strava'nin baslangic tarihinden planin sonuna kadar haftalik plan/gercek.
+function volumeRows() {
+  const since = S.settings.strava?.sinceDate || '2026-08-01';
+  const planStart = S.plan?.weeks?.[0]?.monday;
+  const planEnd = S.plan?.weeks?.at(-1)?.monday;
+  const first = mondayOf(planStart && planStart < since ? planStart : since);
+  const last = planEnd && planEnd > mondayOf(S.today) ? planEnd : mondayOf(S.today);
+  const byWeek = new Map((S.plan?.weeks || []).map((w) => [w.monday, w]));
+  const acts = S.activities || [];
+  const rows = [];
+  for (let m = first; m <= last; m = addDays(m, 7)) {
+    const w = byWeek.get(m);
+    const end = addDays(m, 6);
+    const actual = acts
+      .filter((a) => a.date >= m && a.date <= end)
+      .reduce((s, a) => s + (a.movingSec || 0), 0);
+    rows.push({ monday: m, planned: w?.minutes || 0, actual: Math.round(actual / 60), tss: w?.tss || 0 });
+  }
+  return rows;
+}
+
 // ---------- Kabuk ----------
 
 function renderHead() {
@@ -101,7 +131,7 @@ function render() {
   if (tab === 'races') v.innerHTML = viewRaces();
   if (tab === 'food') v.innerHTML = viewFood();
   if (tab === 'progress') v.innerHTML = viewProgress();
-  if (tab === 'settings') v.innerHTML = viewSettings();
+  if (tab === 'profile') v.innerHTML = viewProfile();
   if (tab === 'progress') renderTestFields(testKind);
 }
 
@@ -314,6 +344,36 @@ function viewRaces() {
       <h2 style="margin-bottom:8px">Takvim</h2>
       ${rows ? `<table class="data"><thead><tr><th>Yarış</th><th>Tarih</th><th>Tip</th><th>Mesafe</th><th class="right">Kalan</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="muted">Henüz yarış yok. A yarışı ekle; plan ona göre kurulur.</p>'}
     </div>
+  </div>
+  ${raceCalendarCard()}`;
+}
+
+function raceCalendarCard() {
+  const cats = [['all', 'Tümü'], ['road', 'Yol'], ['trail', 'Trail'], ['ultra', 'Ultra'], ['bike', 'Bisiklet']];
+  const list = (S.raceCalendar || []).filter((r) => raceCat === 'all' || r.cat === raceCat);
+  let month = '';
+  const rows = [];
+  for (const r of list) {
+    const m = r.date.slice(0, 7);
+    if (m !== month) {
+      month = m;
+      rows.push(`<tr class="month-row"><td colspan="3">${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</td></tr>`);
+    }
+    rows.push(`<tr>
+      <td class="race-day">${Number(r.date.slice(8))}</td>
+      <td><b>${esc(r.name)}</b>${r.tbc ? ' <span class="badge">TBC</span>' : ''}
+        <div class="muted race-meta">${esc(r.place)} · ${esc(r.dist)}</div></td>
+      <td><span class="badge cat-${r.cat}">${RACE_CAT[r.cat] || r.cat}</span></td>
+    </tr>`);
+  }
+  return `<div class="card" style="margin-top:14px">
+    <h2 style="margin-bottom:4px">2027 Türkiye yarış takvimi</h2>
+    <p class="muted" style="font-size:12.5px">Türkiye'de duyurulan yol, trail, ultra ve gran fondo yarışları. Ocak–Aralık 2027.</p>
+    <div class="row" style="margin:12px 0">
+      ${cats.map(([c, label]) => `<button class="${raceCat === c ? 'btn' : 'btn ghost'} small" data-racecat="${c}">${label}</button>`).join('')}
+    </div>
+    ${rows.length ? `<div class="table-wrap"><table class="data race-table"><thead><tr><th>Gün</th><th>Yarış</th><th>Tür</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p class="muted">Bu kategoride yarış yok.</p>'}
+    <p class="muted" style="font-size:12px;margin-top:12px">Kaynak: teamrunbo.com · 8 Aralık 2026. TBC = tarih henüz kesinleşmedi. Ağustos 2027 için henüz yarış duyurulmadı. Gran Fondo 2027 takvimi henüz yayımlanmadı; L'Etape tarihleri kesin.</p>
   </div>`;
 }
 
@@ -381,24 +441,29 @@ function foodData(date) {
 // ---------- Gelisim ----------
 
 function viewProgress() {
-  const weeks = (S.plan?.weeks || []).slice(0, 26);
-  const data = weeks.map((w) => {
-    const acts = (S.activities || []).filter((a) => a.date >= w.monday && a.date <= addDays(w.monday, 6));
-    return {
-      label: w.monday.slice(5),
-      planned: w.minutes,
-      actual: Math.round(acts.reduce((s, a) => s + a.movingSec, 0) / 60),
-      tss: w.tss,
-    };
-  });
+  const data = volumeRows();
   const max = Math.max(60, ...data.map((d) => Math.max(d.planned, d.actual)));
   const bw = 100 / Math.max(data.length, 1);
   const bars = data.map((d, i) => {
     const x = i * bw;
     const ph = (d.planned / max) * 100;
     const ah = (d.actual / max) * 100;
-    return `<rect x="${x + bw * 0.12}%" y="${100 - ph}%" width="${bw * 0.34}%" height="${ph}%" fill="var(--line)" rx="2"/>
-            <rect x="${x + bw * 0.5}%" y="${100 - ah}%" width="${bw * 0.34}%" height="${ah}%" fill="var(--bike)" rx="2"/>`;
+    return `<rect x="${(x + bw * 0.12).toFixed(2)}" y="${(100 - ph).toFixed(2)}" width="${(bw * 0.34).toFixed(2)}" height="${ph.toFixed(2)}" fill="var(--line)"/>
+            <rect x="${(x + bw * 0.5).toFixed(2)}" y="${(100 - ah).toFixed(2)}" width="${(bw * 0.34).toFixed(2)}" height="${ah.toFixed(2)}" fill="var(--bike)"/>`;
+  }).join('');
+  const since = S.settings.strava?.sinceDate || '2026-08-01';
+  const sinceLabel = `${Number(since.slice(8))} ${MONTHS[Number(since.slice(5, 7)) - 1]} ${since.slice(0, 4)}`;
+  const elapsed = data.filter((d) => d.monday <= mondayOf(S.today));
+  const plannedTotal = elapsed.reduce((s, d) => s + d.planned, 0);
+  const actualTotal = elapsed.reduce((s, d) => s + d.actual, 0);
+  const rows = data.map((d) => {
+    const pct = d.planned ? Math.round((d.actual / d.planned) * 100) : null;
+    return `<tr>
+      <td>${d.monday.slice(8)}.${d.monday.slice(5, 7)}.${d.monday.slice(2, 4)}</td>
+      <td class="right">${d.planned ? fmtDur(d.planned) : '—'}</td>
+      <td class="right">${d.actual ? fmtDur(d.actual) : '—'}</td>
+      <td class="right">${pct === null ? '—' : pct + '%'}</td>
+    </tr>`;
   }).join('');
 
   const tests = (S.tests || []).slice().reverse().map((t) => `<tr>
@@ -410,9 +475,10 @@ function viewProgress() {
   return `<div class="grid2">
     <div class="card">
       <h2 style="margin-bottom:4px">Hacim: plan vs gerçek</h2>
-      <p class="muted" style="font-size:12px;margin-bottom:10px">Dakika, hafta bazında.</p>
+      <p class="muted" style="font-size:12px;margin-bottom:10px">${sinceLabel}'dan itibaren dakika, hafta bazında. Haftalar pazartesi başlar.</p>
       <svg class="chart" viewBox="0 0 100 100" preserveAspectRatio="none">${bars}</svg>
       <div class="legend"><span><i style="background:var(--line)"></i>plan</span><span><i style="background:var(--bike)"></i>Strava</span></div>
+      <p class="muted" style="font-size:12px;margin-top:8px">Bu haftaya kadar: ${fmtDur(plannedTotal)} plan · ${fmtDur(actualTotal)} gerçek.</p>
     </div>
     <div class="card">
       <h2 style="margin-bottom:12px">Testler</h2>
@@ -428,6 +494,18 @@ function viewProgress() {
         <div id="testFields"></div>
         <button class="btn" type="submit">Kaydet ve eşikleri güncelle</button>
       </form>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="spread" style="margin-bottom:10px">
+      <h2>Haftalık döküm</h2>
+      <span class="badge">${data.length} hafta</span>
+    </div>
+    <div class="vol-scroll">
+      <table class="data">
+        <thead><tr><th>Hafta</th><th class="right">Plan</th><th class="right">Gerçek</th><th class="right">Gerçekleşme</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
     </div>
   </div>
   ${activitiesCard()}`;
@@ -515,9 +593,88 @@ async function openActivity(id) {
   }
 }
 
-// ---------- Ayarlar ----------
+// ---------- Profil ----------
 
-function viewSettings() {
+function viewProfile() {
+  const a = S.settings.athlete;
+  const bmi = a.heightCm ? a.weightKg / Math.pow(a.heightCm / 100, 2) : null;
+  const wkg = a.weightKg ? a.ftp / a.weightKg : null;
+  const name = (a.name || '').trim() || 'Sporcu';
+  const initials = name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR');
+  const metrics = [
+    ['Ad', name],
+    ['Yaş', a.age],
+    ['Boy', `${a.heightCm} cm`],
+    ['Kilo', `${a.weightKg} kg`],
+    ['BMI', bmi ? bmi.toFixed(1) : '—'],
+    ['FTP', `${a.ftp} W`],
+    ['FTP / kilo', wkg ? `${wkg.toFixed(2)} W/kg` : '—'],
+    ['Koşu eşiği', fmtPace(a.runPaceSec)],
+    ['Yüzme CSS', fmtPace(a.cssSec100, '100m')],
+    ['Haftalık hedef', `${S.settings.weeklyHoursStart} saat`],
+    ['Plan', `${S.settings.planWeeks} hafta`],
+    ['Strava', S.stravaConnected ? 'Bağlı' : 'Bağlı değil'],
+  ].map(([k, v]) => `<tr><td class="muted">${k}</td><td class="right">${esc(v)}</td></tr>`).join('');
+  const zones = (S.bikeZones || []).map((z) => {
+    const lo = Math.round(z.low * a.ftp);
+    const hi = Math.round(z.high * a.ftp);
+    return `<tr><td>${esc(z.name)}</td><td class="right">${Math.round(z.low * 100)}-${Math.round(z.high * 100)}%</td><td class="right">${lo}-${hi} W</td></tr>`;
+  }).join('');
+
+  return `<div class="card profile-head">
+    <div class="avatar">${esc(initials)}</div>
+    <div style="flex:1;min-width:0">
+      <h2>${esc(name)}</h2>
+      <p class="muted" style="font-size:13px">${a.age} yaş · ${a.weightKg} kg · ${a.heightCm} cm · ${S.settings.weeklyHoursStart}s/hafta</p>
+    </div>
+    <span class="badge ${S.stravaConnected ? 'good' : 'warn'}">Strava ${S.stravaConnected ? 'bağlı' : 'bağlı değil'}</span>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="card">
+      <h2 style="margin-bottom:12px">Sporcu profili</h2>
+      <table class="data"><tbody>${metrics}</tbody></table>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:12px">Bisiklet bölgeleri</h2>
+      <table class="data"><thead><tr><th>Bölge</th><th class="right">% FTP</th><th class="right">Watt</th></tr></thead><tbody>${zones}</tbody></table>
+      <p class="muted" style="font-size:12px;margin-top:10px">FTP ${a.ftp} W · ${wkg ? wkg.toFixed(2) : '—'} W/kg</p>
+    </div>
+  </div>
+  ${equipmentSection()}
+  <h2 style="margin:22px 0 12px">Ayarlar</h2>
+  ${settingsCards()}`;
+}
+
+function equipmentSection() {
+  const eq = S.settings.equipment || [];
+  const rows = eq.map((e) => {
+    const [cls, label] = EQ_STATUS[e.status] || ['', e.status || '—'];
+    return `<tr>
+      <td><b>${esc(e.name)}</b>${e.note ? `<div class="muted" style="font-size:12px">${esc(e.note)}</div>` : ''}</td>
+      <td>${esc(EQ_TYPES[e.type] || e.type || '—')}</td>
+      <td><span class="badge ${cls}">${label}</span></td>
+      <td class="right"><button class="btn ghost small" data-eq="${esc(e.id)}">Sil</button></td>
+    </tr>`;
+  }).join('');
+  return `<div class="card" style="margin-top:14px">
+    <h2 style="margin-bottom:4px">Ekipman</h2>
+    <p class="muted" style="font-size:12.5px">Neyin var, neyin yok. Bisiklet, ayakkabı, wetsuit, saat… kendin ekle.</p>
+    <form id="equipmentForm" style="margin:14px 0">
+      <div class="field-grid">
+        <div class="field"><label>Parça</label><input name="name" required placeholder="Örn. Garmin Forerunner 965"></div>
+        <div class="field"><label>Tür</label><select name="type">${Object.entries(EQ_TYPES).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+        <div class="field"><label>Durum</label><select name="status"><option value="have">Var</option><option value="need">Yok</option><option value="want">Almak istiyorum</option></select></div>
+      </div>
+      <div class="row" style="gap:10px;align-items:flex-end">
+        <div class="field" style="flex:1;min-width:180px;margin:0"><label>Not</label><input name="note" placeholder="Model, beden, yıl…"></div>
+        <button class="btn small" type="submit">Ekle</button>
+      </div>
+    </form>
+    ${rows ? `<div class="table-wrap"><table class="data"><thead><tr><th>Parça</th><th>Tür</th><th>Durum</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Henüz ekipman yok. İlk parçayı ekle.</p>'}
+  </div>`;
+}
+
+function settingsCards() {
   const a = S.settings.athlete;
   const st = S.settings.strava;
   const cbDomain = window.TriPlanWeb ? location.hostname : 'localhost';
@@ -525,6 +682,7 @@ function viewSettings() {
     <div class="card">
       <h2 style="margin-bottom:14px">Sporcu</h2>
       <form id="settingsForm">
+        <div class="field"><label>Ad</label><input name="name" value="${esc(a.name || '')}" placeholder="Sporcu"></div>
         <div class="field-grid">
           <div class="field"><label>Kilo (kg)</label><input name="weightKg" type="number" step="0.1" value="${a.weightKg}"></div>
           <div class="field"><label>Boy (cm)</label><input name="heightCm" type="number" value="${a.heightCm}"></div>
@@ -605,6 +763,21 @@ document.addEventListener('click', async (e) => {
     render();
     return;
   }
+  const rf = e.target.closest('[data-racecat]');
+  if (rf) {
+    raceCat = rf.dataset.racecat;
+    render();
+    return;
+  }
+  const eqDel = e.target.closest('[data-eq]');
+  if (eqDel) {
+    const equipment = (S.settings.equipment || []).filter((x) => x.id !== eqDel.dataset.eq);
+    try {
+      S = await api('/api/settings', { method: 'POST', body: JSON.stringify({ equipment }) });
+      render(); toast('Ekipman silindi');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
   const actRow = e.target.closest('[data-act]');
   if (actRow) return openActivity(actRow.dataset.act);
   const day = e.target.closest('.cal-day');
@@ -683,8 +856,22 @@ document.addEventListener('submit', async (e) => {
   if (f.id === 'weightForm') {
     await saveLog({ date: foodDate || S.today, weightKg: Number(fd.weightKg) });
   }
+  if (f.id === 'equipmentForm') {
+    const item = {
+      id: Date.now().toString(36),
+      name: fd.name.trim(),
+      type: fd.type,
+      status: fd.status,
+      note: (fd.note || '').trim(),
+    };
+    try {
+      S = await api('/api/settings', { method: 'POST', body: JSON.stringify({ equipment: [...(S.settings.equipment || []), item] }) });
+      render(); toast('Ekipman eklendi');
+    } catch (err) { toast(err.message, true); }
+  }
   if (f.id === 'settingsForm') {
     const body = {
+      name: (fd.name || '').trim(),
       weightKg: Number(fd.weightKg), heightCm: Number(fd.heightCm), age: Number(fd.age), sex: fd.sex,
       ftp: Number(fd.ftp),
       runPaceSec: parsePace(fd.runPace) || S.settings.athlete.runPaceSec,

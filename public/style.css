@@ -209,6 +209,10 @@ main { padding: 24px; max-width: 1240px; margin: 0 auto; }
 .badge.run { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
 .badge.swim { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
 .badge.warn { background: #fef2f2; color: var(--danger); border-color: #fecaca; }
+.badge.good { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.badge.cat-trail { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.badge.cat-ultra { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.badge.cat-bike { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
 
 /* ---------- Plan listesi ---------- */
 .week {
@@ -271,6 +275,27 @@ table.data th {
 table.data td { padding: 10px 8px; border-bottom: 1px solid var(--border); }
 table.data tbody tr:hover { background: #fafafa; }
 table.data tr:last-child td { border-bottom: 0; }
+.table-wrap { overflow-x: auto; }
+.vol-scroll { max-height: 320px; overflow-y: auto; }
+.vol-scroll table.data thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.race-table { table-layout: fixed; }
+.race-table th:first-child, .race-table td:first-child { width: 42px; text-align: right; }
+.race-table th:last-child, .race-table td:last-child { width: 64px; }
+.race-table td { vertical-align: top; overflow-wrap: anywhere; }
+.race-table tr.month-row td {
+  background: var(--panel2); border-bottom: 0;
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .05em; padding: 7px 8px;
+}
+.race-day { color: var(--muted); font-variant-numeric: tabular-nums; }
+.race-meta { font-size: 12px; margin-top: 2px; }
+.profile-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.avatar {
+  flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--primary); color: var(--primary-fg);
+  font-size: 16px; font-weight: 600; letter-spacing: -.02em;
+}
 
 /* ---------- Beslenme ---------- */
 .kcal-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }

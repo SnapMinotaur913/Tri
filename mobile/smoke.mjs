@@ -63,6 +63,9 @@ assert(r.status === 200, 'state 200');
 assert(r.data.settings.athlete.ftp === 250, 'varsayilan FTP');
 assert(r.data.stravaConnected === true, 'bagli rozeti');
 assert(r.data.settings.strava.sinceDate === '2026-08-01', 'strava baslangic tarihi');
+assert(Array.isArray(r.data.settings.equipment), 'ekipman listesi');
+assert(r.data.raceCalendar && r.data.raceCalendar.length >= 80, '2027 yaris takvimi');
+assert(r.data.bikeZones && r.data.bikeZones.length === 6, 'bisiklet bolgeleri');
 
 // 3) plan olustur
 r = await api('/api/plan', 'POST', {});
@@ -83,9 +86,12 @@ assert(r.data.settings.athlete.ftp === 285, 'FTP 300*0.95=285, got ' + r.data.se
 r = await api('/api/logs', 'POST', { date: '2026-12-07', meals: [{ name: 'Test', kcal: 650 }] });
 assert(r.data.day.meals.length === 1 && r.data.day.meals[0].kcal === 650, 'ogun kaydi');
 
+// 6b) ekipman settings uzerinden kaydedilir
+r = await api('/api/settings', 'POST', { equipment: [{ id: 'e1', name: 'Kask', type: 'bike', status: 'have', note: '' }] });
+assert(r.data.settings.equipment.length === 1 && r.data.settings.equipment[0].name === 'Kask', 'ekipman kaydi');
+
 // 7) Strava senkronizasyonu Java koprusu uzerinden calisir
-r = await api('/api/strava/sync', 'POST', {});
-assert(r.status === 200 && r.data.count === 0, 'sync 200, 0 aktivite (bos sayfa)');
+r = await api('/api/strava/sync', 'POST', {});assert(r.status === 200 && r.data.count === 0, 'sync 200, 0 aktivite (bos sayfa)');
 assert(r.data.snapshot.stravaConnected === true, 'sync sonrasi bagli');
 const after = Math.floor(new Date('2026-08-01T00:00:00Z').getTime() / 1000);
 assert(stravaCalls.some((c) => c.url.includes('/athlete/activities') && c.url.includes(`after=${after}`)), '1 Agustos sonrasi istendi');
@@ -98,7 +104,9 @@ const xml = Buffer.from(savedFiles[0].b64, 'base64').toString('utf8');
 assert(xml.includes('<workout_file>') && xml.includes('<sportType>bike</sportType>'), 'gecerli zwo XML');
 
 // 9) localStorage'a kaydedildi
-assert(JSON.parse(mem.get('tri-plan-state')).races.length === 1, 'kalici depolama');
+const stored = JSON.parse(mem.get('tri-plan-state'));
+assert(stored.races.length === 1, 'kalici depolama');
+assert(stored.settings.equipment.length === 1, 'ekipman kalici');
 
 // 10) bilinmeyen yol -> 404
 r = await api('/api/olmayan');
