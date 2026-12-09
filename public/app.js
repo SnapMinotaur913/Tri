@@ -1,5 +1,5 @@
 let S = null;
-let tab = 'calendar';
+let tab = 'today';
 let cal = { y: new Date().getFullYear(), m: new Date().getMonth() };
 let foodDate = null;
 let testKind = 'bike';
@@ -126,6 +126,7 @@ function mondayOf(date) {
 function render() {
   renderHead();
   const v = $('#view');
+  if (tab === 'today') v.innerHTML = viewToday();
   if (tab === 'calendar') v.innerHTML = viewCalendar();
   if (tab === 'plan') v.innerHTML = viewPlan();
   if (tab === 'races') v.innerHTML = viewRaces();
@@ -133,6 +134,123 @@ function render() {
   if (tab === 'progress') v.innerHTML = viewProgress();
   if (tab === 'profile') v.innerHTML = viewProfile();
   if (tab === 'progress') renderTestFields(testKind);
+}
+
+// ---------- Bugun ----------
+
+const SLEEP_LABELS = { 1: 'Kötü', 2: 'Az', 3: 'Orta', 4: 'İyi', 5: 'Çok iyi' };
+
+function nextFreeDay(sport, from) {
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(from, i);
+    if (!sessionsOn(d).some((s) => s.sport === sport && !s.skipped)) return d;
+  }
+  return addDays(from, 1);
+}
+
+function todaySession(s) {
+  const future = nextFreeDay(s.sport, s.date);
+  return `<div class="today-session">
+    ${sessionCard(s)}
+    <div class="sess-actions">
+      <button class="btn small ${s.done ? '' : 'ghost'}" data-done="${esc(s.id)}" ${s.done ? 'data-undo="1"' : ''}>${s.done ? 'Yapıldı ✓' : 'Yaptım'}</button>
+      <button class="btn ghost small" data-move="${esc(s.id)}" data-to="${future}">${future === addDays(s.date, 1) ? 'Yarına taşı' : 'Boş güne taşı'}</button>
+      ${s.skipped
+        ? `<button class="btn ghost small" data-skip="${esc(s.id)}" data-undo="1">Atlamayı geri al</button>`
+        : `<button class="btn ghost small" data-skip="${esc(s.id)}">Atla</button>`}
+      ${s.skipped ? '<span class="badge warn">atlandı</span>' : ''}
+    </div>
+  </div>`;
+}
+
+function checkinCard() {
+  const d = S.today;
+  const ci = (S.checkins || {})[d] || {};
+  const days = Object.keys(S.checkins || {}).filter((x) => x <= d).sort().slice(-7);
+  const sleepAvg = days.length ? days.reduce((s, x) => s + (S.checkins[x].sleep || 0), 0) / days.length : 0;
+  const option = (v, cur) => `<option value="${v}" ${Number(cur) === v ? 'selected' : ''}>${SLEEP_LABELS[v]}</option>`;
+  const hint = ci.sleep && ci.sleep <= 2
+    ? 'Uyku düşük. Bugünkü kalite antrenmanını kolay sür veya yarına taşı.'
+    : sleepAvg ? `Son 7 gün uyku ortalaması: ${sleepAvg.toFixed(1)}/5.` : 'Her sabah 10 saniyede doldur.';
+  return `<div class="card">
+    <div class="spread"><h3>Günlük kontrol</h3><span class="muted" style="font-size:12px">${days.length} gün kayıtlı</span></div>
+    <form id="checkinForm">
+      <div class="field-grid" style="margin-top:12px">
+        <div class="field"><label for="ciSleep">Uyku</label><select id="ciSleep" name="sleep">${[1, 2, 3, 4, 5].map((v) => option(v, ci.sleep || 3)).join('')}</select></div>
+        <div class="field"><label for="ciMood">Motivasyon</label><select id="ciMood" name="mood">${[1, 2, 3, 4, 5].map((v) => option(v, ci.mood || 3)).join('')}</select></div>
+        <div class="field"><label for="ciRpe">RPE (0–10)</label><input id="ciRpe" name="rpe" type="number" min="0" max="10" value="${ci.rpe ?? ''}" placeholder="—"></div>
+      </div>
+      <div class="field"><label for="ciNote">Not</label><input id="ciNote" name="note" maxlength="200" value="${esc(ci.note || '')}" placeholder="Bacak ağrısı, iş stresi…"></div>
+      <button class="btn small" type="submit">${ci.sleep ? 'Güncelle' : 'Kaydet'}</button>
+    </form>
+    <p class="muted" style="font-size:12px;margin-top:10px">${esc(hint)}</p>
+  </div>`;
+}
+
+function strengthCard() {
+  const r = S.strength;
+  if (!r) {
+    return `<div class="card"><h3>Kuvvet</h3><p class="muted" style="font-size:12.5px;margin-top:6px">Bugün dinlenme. Kuvvet günleri pazartesi, çarşamba ve cumartesi.</p></div>`;
+  }
+  return `<div class="card">
+    <div class="spread"><h3>${esc(r.name)}</h3><span class="muted" style="font-size:12px">${r.minutes} dk</span></div>
+    <ul class="routine" style="margin-top:10px">
+      ${r.exercises.map((e) => `<li><span>${esc(e.name)}</span><b>${esc(e.dose)}</b></li>`).join('')}
+    </ul>
+  </div>`;
+}
+
+function viewToday() {
+  if (!S.plan) return emptyPlan();
+  const d = S.today;
+  const sess = sessionsOn(d);
+  const w = weekOf(d);
+  const ra = S.nextRace;
+  const name = (S.settings.athlete.name || '').trim().split(/\s+/)[0];
+  const weekSess = w ? w.sessions : [];
+  const doneMin = weekSess.filter((s) => s.done).reduce((x, s) => x + s.minutes, 0);
+  const plannedMin = weekSess.filter((s) => !s.skipped).reduce((x, s) => x + s.minutes, 0);
+  const missed = weekSess.filter((s) => s.date < d && !s.done && !s.skipped);
+  const dateText = new Date(d + 'T12:00:00Z').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  return `<div class="today-head">
+    <div>
+      <p class="muted today-date">${dateText}</p>
+      <h2>${name ? esc(name) + ', ' : ''}bugün ne var?</h2>
+      <p class="muted" style="font-size:13px">${w ? `Blok ${w.block} · ${w.weekInBlock}. hafta · <span class="phase ${w.recovery ? 'recovery' : w.phase}">${w.recovery ? 'toparlanma' : w.phase}</span>` : ''}${ra ? ` · ${esc(ra.name)} için ${ra.days} gün` : ''}</p>
+    </div>
+    <div class="today-stats">
+      <div class="stat"><b>${Math.round(doneMin / 60 * 10) / 10} / ${Math.round(plannedMin / 60 * 10) / 10}s</b><span>bu hafta</span></div>
+      <div class="stat"><b>${weekSess.filter((s) => s.done).length}/${weekSess.filter((s) => !s.skipped).length}</b><span>antrenman</span></div>
+    </div>
+  </div>
+  <div class="today-grid">
+    <div>
+      ${sess.length ? sess.map(todaySession).join('') : `<div class="card rest-card"><h3>Bugün antrenman yok</h3><p class="muted" style="font-size:13px;margin-top:6px">Dinlen veya 20 dakika yürü. Bir sonraki antrenman: ${nextSessionText(d)}.</p></div>`}
+      ${missed.length ? `<div class="card missed-card">
+        <h3>Bu hafta atlananlar</h3>
+        <p class="muted" style="font-size:12.5px;margin:4px 0 10px">Kaçırdığın antrenmanı bugüne al veya atla.</p>
+        ${missed.map((s) => `<div class="missed-row">
+          <div><b>${esc(s.title)}</b><div class="muted" style="font-size:12px">${new Date(s.date + 'T12:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} · ${fmtDur(s.minutes)}</div></div>
+          <div class="row">
+            <button class="btn ghost small" data-move="${esc(s.id)}" data-to="${d}">Bugüne al</button>
+            <button class="btn ghost small" data-skip="${esc(s.id)}">Atla</button>
+          </div>
+        </div>`).join('')}
+      </div>` : ''}
+    </div>
+    <aside class="today-side">
+      ${checkinCard()}
+      ${strengthCard()}
+    </aside>
+  </div>`;
+}
+
+function nextSessionText(from) {
+  const next = allSessions().filter((s) => s.date > from && !s.skipped).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!next) return 'plan sonu';
+  const day = new Date(next.date + 'T12:00:00Z').toLocaleDateString('tr-TR', { weekday: 'long' });
+  return `${day}, ${esc(next.title)}`;
 }
 
 // ---------- Takvim ----------
@@ -249,7 +367,7 @@ function sessionCard(s) {
       <div class="bar"></div>
       <div style="flex:1">
         <div class="row" style="gap:8px"><h3>${esc(s.title)}</h3>
-          ${s.done ? '<span class="badge">Strava\'da var ✓</span>' : ''}
+          ${s.done ? `<span class="badge">${s.actual ? "Strava'da var ✓" : 'Yapıldı ✓'}</span>` : ''}
           ${s.actual?.avgWatts ? `<span class="badge">${Math.round(s.actual.avgWatts)} W ort.</span>` : ''}
         </div>
         <div class="meta">${fmtDur(s.minutes)} · ${s.tss} TSS · <span class="badge ${s.sport}">${SPORT[s.sport]}</span></div>
@@ -309,7 +427,7 @@ function viewRaces() {
       <td><span class="badge ${r.priority === 'A' ? 'warn' : ''}">${r.priority}</span></td>
       <td>${esc(r.distance)}</td>
       <td class="right">${days >= 0 ? days + ' gün' : 'geçti'}</td>
-      <td class="right"><button class="btn ghost small" data-del="${r.id}">Sil</button></td>
+      <td class="right"><button class="btn ghost small" data-fuel="${r.id}">Beslenme</button> <button class="btn ghost small" data-del="${r.id}">Sil</button></td>
     </tr>`;
   }).join('');
 
@@ -876,7 +994,21 @@ function viewProfile() {
   </div>
   ${equipmentSection()}
   <h2 style="margin:22px 0 12px">Ayarlar</h2>
-  ${settingsCards()}`;
+  ${settingsCards()}
+  ${accountCard()}`;
+}
+
+function accountCard() {
+  const u = S.auth?.user;
+  return `<div class="card" style="margin-top:14px">
+    <h2 style="margin-bottom:8px">Hesap ve veri</h2>
+    <p class="muted" style="font-size:12.5px;line-height:1.55">Antrenman verileri bu cihazda tutulur. Hesap doğrulaması Firebase'de yapılır; şifren bu uygulamada saklanmaz. Strava verisi yalnızca sana gösterilir.</p>
+    ${u ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Giriş: <b>${esc(u.email)}</b></p>` : ''}
+    <div class="row" style="margin-top:12px">
+      <button class="btn ghost small" id="btnExportData">Verilerimi indir</button>
+      <button class="btn ghost small" id="btnDeleteAccount">Hesabımı sil</button>
+    </div>
+  </div>`;
 }
 
 function equipmentSection() {
@@ -998,6 +1130,40 @@ document.addEventListener('click', async (e) => {
     } catch (err) { toast(err.message, true); }
     return;
   }
+  const doneBtn = e.target.closest('[data-done]');
+  if (doneBtn) {
+    const on = !doneBtn.dataset.undo;
+    try {
+      S = await api('/api/sessions/done', { method: 'POST', body: JSON.stringify({ id: doneBtn.dataset.done, done: on }) });
+      render(); toast(on ? 'Antrenman tamamlandı' : 'İşaret kaldırıldı');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const moveBtn = e.target.closest('[data-move]');
+  if (moveBtn) {
+    try {
+      S = await api('/api/sessions/move', { method: 'POST', body: JSON.stringify({ id: moveBtn.dataset.move, to: moveBtn.dataset.to }) });
+      render(); toast('Antrenman taşındı → ' + moveBtn.dataset.to);
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const skipBtn = e.target.closest('[data-skip]');
+  if (skipBtn) {
+    const on = !skipBtn.dataset.undo;
+    try {
+      S = await api('/api/sessions/skip', { method: 'POST', body: JSON.stringify({ id: skipBtn.dataset.skip, skip: on }) });
+      render(); toast(on ? 'Antrenman atlandı' : 'Atlamayı geri al');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const fuelBtn = e.target.closest('[data-fuel]');
+  if (fuelBtn) { openFueling(fuelBtn.dataset.fuel); return; }
+  if (e.target.id === 'btnExportData') {
+    downloadJson('tri-plan-veriler.json', S);
+    toast('Veri dosyası indirildi');
+    return;
+  }
+  if (e.target.id === 'btnDeleteAccount') { openDelete(); return; }
   const af = e.target.closest('[data-actfilter]');
   if (af) {
     actFilter = af.dataset.actfilter;
@@ -1085,6 +1251,31 @@ document.addEventListener('submit', async (e) => {
   const f = e.target;
   const fd = Object.fromEntries(new FormData(f));
 
+  if (f.id === 'checkinForm') {
+    try {
+      S = await api('/api/checkins', {
+        method: 'POST',
+        body: JSON.stringify({ date: S.today, sleep: fd.sleep, mood: fd.mood, rpe: fd.rpe === '' ? 0 : fd.rpe, note: fd.note }),
+      });
+      render(); toast('Gün kaydedildi');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+
+  if (f.id === 'deleteForm') {
+    const err = $('#deleteError');
+    err.textContent = '';
+    try {
+      S = await api('/api/auth/delete', { method: 'POST', body: JSON.stringify({ password: fd.password }) });
+      $('#modal').classList.add('hidden');
+      showAuth('register');
+      toast('Hesap silindi');
+    } catch (ex) {
+      err.textContent = ex.message;
+    }
+    return;
+  }
+
   if (f.id === 'raceForm') {
     try { S = await api('/api/races', { method: 'POST', body: JSON.stringify(fd) }); render(); toast('Yarış eklendi, plan güncellendi'); }
     catch (err) { toast(err.message, true); }
@@ -1161,6 +1352,53 @@ function renderTestFields(kind) {
 $('#modalClose').onclick = () => $('#modal').classList.add('hidden');
 $('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); };
 
+// ---------- Yaris beslenmesi, veri ve hesap ----------
+
+function openFueling(id) {
+  const f = (S.fueling || []).find((x) => x.id === id);
+  const r = (S.races || []).find((x) => x.id === id);
+  if (!f || !r) { toast('Beslenme verisi yok', true); return; }
+  $('#modalBody').innerHTML = `<h2>${esc(r.name)}</h2>
+    <p class="muted" style="margin:4px 0 16px">${esc(r.distance)} · tahmini ${f.hours} saat</p>
+    <div class="fuel-grid">
+      <div class="fuel-box"><b>${f.carbsPerHour} g</b><span>saatlik karbonhidrat</span></div>
+      <div class="fuel-box"><b>${f.fluidPerHour} ml</b><span>saatlik sıvı</span></div>
+      <div class="fuel-box"><b>${f.sodiumPerHour} mg</b><span>saatlik sodyum</span></div>
+      <div class="fuel-box"><b>${f.gels}</b><span>jel (25 g)</span></div>
+    </div>
+    <ul class="fuel-list">${f.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <p class="muted" style="font-size:12px">Sıcak havada sıvıyı artır. Tüm ürünleri antrenmanda dene.</p>`;
+  $('#modal').classList.remove('hidden');
+}
+
+function openDelete() {
+  $('#modalBody').innerHTML = `<h2>Hesabımı sil</h2>
+    <p class="muted" style="font-size:13px;line-height:1.55;margin:8px 0 18px">Firebase hesabın ve bu cihazdaki tüm antrenman verileri silinir. Bu işlem geri alınamaz.</p>
+    <form id="deleteForm">
+      <div class="field"><label for="delPass">Şifreni yaz</label><input id="delPass" name="password" type="password" required autocomplete="current-password" placeholder="Şifren"></div>
+      <p class="auth-error" id="deleteError" role="alert"></p>
+      <button class="btn" type="submit" style="background:var(--danger)">Hesabı sil</button>
+    </form>`;
+  $('#modal').classList.remove('hidden');
+  setTimeout(() => $('#delPass')?.focus(), 80);
+}
+
+function downloadJson(name, data) {
+  const text = JSON.stringify(data, null, 2);
+  if (window.TriPlan) {
+    window.TriPlan.saveFile(name, btoa(unescape(encodeURIComponent(text))));
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 // ---------- Giris / Kayit ----------
 
 function showAuth(mode = 'register') {
@@ -1224,6 +1462,7 @@ $('#auth').addEventListener('click', (e) => {
       showAuth('register');
       return;
     }
+    hideAuth();
     const p = new URLSearchParams(location.search);
     if (p.get('strava') === 'ok') toast('Strava bağlandı');
     if (p.get('strava') === 'error') toast('Strava bağlanamadı: ' + (p.get('reason') || 'bilinmeyen hata'), true);

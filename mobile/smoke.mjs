@@ -114,6 +114,23 @@ assert(r.status === 200 && r.data.races.length === 1, 'yaris eklendi');
 assert(r.data.races[0].sport === 'run' && r.data.races[0].distance === 'Maraton', 'kosu yarisi kaydedildi');
 assert(r.data.nextRace && r.data.nextRace.days > 0, 'nextRace gun sayisi');
 
+// 4b) gunluk kontrol, antrenman islemleri, yaris beslenmesi
+r = await api('/api/checkins', 'POST', { date: '2026-12-09', sleep: 2, mood: 3, rpe: 8, note: 'test' });
+assert(r.data.checkins['2026-12-09'].sleep === 2, 'kontrol kaydi');
+const sid = r.data.plan.weeks[0].sessions[0].id;
+r = await api('/api/sessions/done', 'POST', { id: sid, done: true });
+assert(r.data.plan.weeks[0].sessions.find((s) => s.id === sid).done === true, 'elle tamam');
+r = await api('/api/sessions/done', 'POST', { id: sid, done: false });
+assert(r.data.plan.weeks[0].sessions.find((s) => s.id === sid).done === false, 'isaret kalkti');
+r = await api('/api/sessions/skip', 'POST', { id: sid, skip: true });
+assert(r.data.plan.weeks[0].sessions.find((s) => s.id === sid).skipped === true, 'atlandi');
+r = await api('/api/sessions/skip', 'POST', { id: sid, skip: false });
+assert(!r.data.plan.weeks[0].sessions.find((s) => s.id === sid).skipped, 'atlama geri alindi');
+r = await api('/api/sessions/move', 'POST', { id: sid, to: '2026-12-20' });
+assert(r.data.plan.weeks[0].sessions.find((s) => s.id === sid).date === '2026-12-20', 'tasindi');
+assert(r.data.fueling.length === 1 && Array.isArray(r.data.fueling[0].lines), 'yaris beslenmesi');
+assert(r.data.strength === null || typeof r.data.strength.id === 'string', 'kuvvet rutini');
+
 // 5) test kaydi -> FTP guncellenir
 r = await api('/api/tests', 'POST', { kind: 'bike', avgWatts: 300 });
 assert(r.data.settings.athlete.ftp === 285, 'FTP 300*0.95=285, got ' + r.data.settings.athlete.ftp);

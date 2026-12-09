@@ -111,6 +111,55 @@ async function handleApi(pathname, method, body) {
       return jsonRes(snap());
     }
 
+    if (pathname === '/api/auth/delete' && method === 'POST') {
+      try {
+        await AUTH.deleteAccount(state, body.password);
+      } catch (e) {
+        return jsonRes({ error: e.message }, 400);
+      }
+      state = defaults();
+      save(state);
+      return jsonRes(snap());
+    }
+
+    if (pathname === '/api/sessions/done' && method === 'POST') {
+      if (!body.id) return jsonRes({ error: 'Antrenman gerekli' }, 400);
+      const set = new Set(state.manualDone || []);
+      if (body.done === false) set.delete(body.id);
+      else set.add(body.id);
+      state.manualDone = [...set];
+      save(state);
+      return jsonRes(snap());
+    }
+
+    if (pathname === '/api/sessions/skip' && method === 'POST') {
+      if (!body.id) return jsonRes({ error: 'Antrenman gerekli' }, 400);
+      if (body.skip === false) delete state.adjustments[body.id];
+      else state.adjustments[body.id] = { action: 'skip' };
+      save(state);
+      return jsonRes(snap());
+    }
+
+    if (pathname === '/api/sessions/move' && method === 'POST') {
+      if (!body.id || !/^\d{4}-\d{2}-\d{2}$/.test(body.to || '')) return jsonRes({ error: 'Geçerli tarih gerekli' }, 400);
+      state.adjustments[body.id] = { action: 'move', to: body.to };
+      save(state);
+      return jsonRes(snap());
+    }
+
+    if (pathname === '/api/checkins' && method === 'POST') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return jsonRes({ error: 'Geçerli tarih gerekli' }, 400);
+      const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+      state.checkins[body.date] = {
+        sleep: num(body.sleep, 1, 5),
+        mood: num(body.mood, 1, 5),
+        rpe: num(body.rpe, 0, 10),
+        note: String(body.note || '').slice(0, 200),
+      };
+      save(state);
+      return jsonRes(snap());
+    }
+
     if (pathname === '/api/settings' && method === 'POST') {
       Object.assign(state.settings, body);
       if (body.athlete) Object.assign(state.settings.athlete, body.athlete);

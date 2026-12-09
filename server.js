@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, save } from './lib/store.js';
+import { load, save, defaults } from './lib/store.js';
 import { generatePlan } from './lib/plan.js';
 import * as ZF from './lib/zwo-fs.js';
 import * as S from './lib/strava.js';
@@ -76,6 +76,60 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/auth/logout' && req.method === 'POST') {
       AUTH.logout(state);
+      save(state);
+      return json(res, 200, snap());
+    }
+
+    if (p === '/api/auth/delete' && req.method === 'POST') {
+      const body = await readBody(req);
+      try {
+        await AUTH.deleteAccount(state, body.password);
+      } catch (e) {
+        return json(res, 400, { error: e.message });
+      }
+      state = defaults();
+      save(state);
+      return json(res, 200, snap());
+    }
+
+    if (p === '/api/sessions/done' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (!b.id) return json(res, 400, { error: 'Antrenman gerekli' });
+      const set = new Set(state.manualDone || []);
+      if (b.done === false) set.delete(b.id);
+      else set.add(b.id);
+      state.manualDone = [...set];
+      save(state);
+      return json(res, 200, snap());
+    }
+
+    if (p === '/api/sessions/skip' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (!b.id) return json(res, 400, { error: 'Antrenman gerekli' });
+      if (b.skip === false) delete state.adjustments[b.id];
+      else state.adjustments[b.id] = { action: 'skip' };
+      save(state);
+      return json(res, 200, snap());
+    }
+
+    if (p === '/api/sessions/move' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (!b.id || !/^\d{4}-\d{2}-\d{2}$/.test(b.to || '')) return json(res, 400, { error: 'Geçerli tarih gerekli' });
+      state.adjustments[b.id] = { action: 'move', to: b.to };
+      save(state);
+      return json(res, 200, snap());
+    }
+
+    if (p === '/api/checkins' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) return json(res, 400, { error: 'Geçerli tarih gerekli' });
+      const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+      state.checkins[b.date] = {
+        sleep: num(b.sleep, 1, 5),
+        mood: num(b.mood, 1, 5),
+        rpe: num(b.rpe, 0, 10),
+        note: String(b.note || '').slice(0, 200),
+      };
       save(state);
       return json(res, 200, snap());
     }
