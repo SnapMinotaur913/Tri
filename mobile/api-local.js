@@ -87,7 +87,7 @@ async function handleApi(pathname, method, body) {
 
     if (pathname === '/api/auth/register' && method === 'POST') {
       try {
-        AUTH.register(state, body);
+        await AUTH.register(state, body);
       } catch (e) {
         return jsonRes({ error: e.message }, 400);
       }
@@ -97,7 +97,7 @@ async function handleApi(pathname, method, body) {
 
     if (pathname === '/api/auth/login' && method === 'POST') {
       try {
-        AUTH.login(state, body);
+        await AUTH.login(state, body);
       } catch (e) {
         return jsonRes({ error: e.message }, 400);
       }

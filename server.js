@@ -55,7 +55,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/auth/register' && req.method === 'POST') {
       const body = await readBody(req);
       try {
-        AUTH.register(state, body);
+        await AUTH.register(state, body);
       } catch (e) {
         return json(res, 400, { error: e.message });
       }
@@ -66,7 +66,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/auth/login' && req.method === 'POST') {
       const body = await readBody(req);
       try {
-        AUTH.login(state, body);
+        await AUTH.login(state, body);
       } catch (e) {
         return json(res, 400, { error: e.message });
       }

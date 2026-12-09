@@ -12,6 +12,20 @@ Adres: `http://localhost:7777` (veya `PORT=18437 npm start`).
 
 Yerel veri: `data/state.json`. Bu dosya Git'e girmez.
 
+## Firebase (hesaplar)
+
+Kayit ve giris Firebase Authentication ile yapilir. Ayarlar: `lib/firebase.js`
+(proje `receptri`). Sifre bu projede saklanmaz; SDK gerekmez, Identity Toolkit
+REST kullanilir.
+
+Konsolda bir kez yapilmasi gerekenler:
+
+1. Firebase Console > Authentication > Get started.
+2. Sign-in method > Email/Password > Enable.
+
+Bu adim yapilmazsa kayit ve giris "Firebase konsolunda Authentication baslat
+ve E-posta/Sifre yontemini ac." hatasi verir.
+
 ## Testler
 
 ```sh

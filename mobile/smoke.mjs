@@ -18,6 +18,28 @@ globalThis.localStorage = {
 // Strava baglantisi onceden yapilmis varsayilir (Kaydet butonuyla girilmis)
 mem.set('tri-plan-state', JSON.stringify({ settings: { strava: { clientId: 'CID', clientSecret: 'SEC' } } }));
 
+// Firebase ag cagrilari testte yerinde karsilanir (gercek hesap acilmasin).
+const nodeFetch = globalThis.fetch;
+const fbUsers = new Map();
+const fbRes = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+globalThis.fetch = async (url, opts = {}) => {
+  const u = String(url);
+  if (u.includes('identitytoolkit.googleapis.com')) {
+    const body = JSON.parse(opts.body || '{}');
+    if (u.includes('accounts:signUp')) {
+      if (fbUsers.has(body.email)) return fbRes({ error: { message: 'EMAIL_EXISTS' } }, 400);
+      fbUsers.set(body.email, body.password);
+      return fbRes({ localId: 'uid-smoke', email: body.email, idToken: 'T', refreshToken: 'R' });
+    }
+    if (u.includes('accounts:signInWithPassword')) {
+      if (fbUsers.get(body.email) !== body.password) return fbRes({ error: { message: 'INVALID_LOGIN_CREDENTIALS' } }, 400);
+      return fbRes({ localId: 'uid-smoke', email: body.email, displayName: 'Ada' });
+    }
+    return fbRes({});
+  }
+  return nodeFetch(url, opts);
+};
+
 const savedFiles = [];
 const stravaCalls = [];
 globalThis.TriPlan = {
@@ -70,7 +92,7 @@ assert(r.data.bikeZones && r.data.bikeZones.length === 6, 'bisiklet bolgeleri');
 // 2b) hesap: kayit, cikis, hatali giris, giris
 r = await api('/api/auth/register', 'POST', { name: 'Ada', email: 'ada@ornek.com', password: 'gizli123' });
 assert(r.status === 200 && r.data.auth.user.email === 'ada@ornek.com', 'kayit oldu');
-assert(!JSON.stringify(r.data).includes('passHash'), 'sifre hashleri disari sizmaz');
+assert(!JSON.stringify(r.data).includes('passHash') && !JSON.stringify(r.data).includes('gizli123'), 'sifre disari sizmaz');
 r = await api('/api/auth/register', 'POST', { name: 'Ada', email: 'ada@ornek.com', password: 'baska123' });
 assert(r.status === 400, 'ayni e-posta reddedildi');
 r = await api('/api/auth/logout', 'POST', {});
