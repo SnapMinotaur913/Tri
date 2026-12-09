@@ -239,7 +239,7 @@ main { padding: 24px; max-width: 1240px; margin: 0 auto; }
 .badge {
   display: inline-flex; align-items: center;
   font-size: 11px; font-weight: 500; line-height: 1.6;
-  padding: 0 7px; border-radius: 6px;
+  padding: 0 7px; border-radius: 6px; white-space: nowrap;
   background: var(--panel2); color: var(--muted);
   border: 1px solid var(--border);
 }
@@ -261,6 +261,7 @@ main { padding: 24px; max-width: 1240px; margin: 0 auto; }
 .week:last-child { border-bottom: 0; padding-bottom: 0; }
 .week-meta b { font-size: 14px; font-weight: 600; }
 .week-meta span:not(.phase) { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.week-meta .week-race { color: var(--accent); font-weight: 500; }
 .week-sessions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
 .mini {
   background: var(--panel2); border: 1px solid var(--border);
@@ -314,11 +315,12 @@ table.data td { padding: 10px 8px; border-bottom: 1px solid var(--border); }
 table.data tbody tr:hover { background: #fafafa; }
 table.data tr:last-child td { border-bottom: 0; }
 .table-wrap { overflow-x: auto; }
+.nowrap { white-space: nowrap; }
 .vol-scroll { max-height: 320px; overflow-y: auto; }
 .vol-scroll table.data thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
 .race-table { table-layout: fixed; }
 .race-table th:first-child, .race-table td:first-child { width: 42px; text-align: right; }
-.race-table th:last-child, .race-table td:last-child { width: 64px; }
+.race-table th:last-child, .race-table td:last-child { width: 84px; text-align: right; }
 .race-table td { vertical-align: top; overflow-wrap: anywhere; }
 .race-table tr.month-row td {
   background: var(--panel2); border-bottom: 0;

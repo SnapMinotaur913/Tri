@@ -93,3 +93,31 @@ test('kosu yarisi haftasinda bisiklet hacmi duser', () => {
   const mins = (w, sport) => w.sessions.filter((s) => s.sport === sport).reduce((s, x) => s + x.minutes, 0);
   assert.ok(mins(wk, 'bike') < mins(plan.weeks[0], 'bike'), 'bisiklet hacmi dustu');
 });
+
+test('takvime eklenen B yarisi haftayi taper yapar', () => {
+  const r = [{ id: 'b', name: 'B Yaris', date: '2026-12-16', priority: 'B', sport: 'run' }];
+  const plan = generatePlan(settings, r, '2026-12-07');
+  const wk = plan.weeks.find((w) => w.monday === '2026-12-14');
+  assert.equal(wk.phase, 'taper');
+  assert.equal(wk.race.name, 'B Yaris');
+  assert.ok(Math.abs(wk.targetHours - 5.3) < 0.15, `taper hacmi ${wk.targetHours}`);
+  assert.ok(!wk.sessions.some((s) => s.date === '2026-12-16'), 'yaris gunu bos');
+  assert.notEqual(plan.weeks[2].phase, 'taper', 'yarissiz hafta normal');
+});
+
+test('A yarisi haftasi daha derin taper olur', () => {
+  const r = [{ id: 'a', name: 'A Yaris', date: '2026-12-19', priority: 'A', sport: 'run' }];
+  const plan = generatePlan(settings, r, '2026-12-07');
+  const wk = plan.weeks.find((w) => w.monday === '2026-12-14');
+  assert.equal(wk.phase, 'taper');
+  assert.ok(Math.abs(wk.targetHours - 3.9) < 0.15, `A taper hacmi ${wk.targetHours}`);
+});
+
+test('C yarisi hacmi korur, faz degismez', () => {
+  const r = [{ id: 'c', name: 'C Yaris', date: '2026-12-16', priority: 'C', sport: 'run' }];
+  const plan = generatePlan(settings, r, '2026-12-07');
+  const wk = plan.weeks.find((w) => w.monday === '2026-12-14');
+  assert.equal(wk.phase, plan.weeks[1].phase);
+  assert.ok(wk.targetHours > 7, `C hacmi ${wk.targetHours}`);
+  assert.ok(!wk.sessions.some((s) => s.date === '2026-12-16'), 'yaris gunu bos');
+});

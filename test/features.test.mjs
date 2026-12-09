@@ -54,6 +54,15 @@ test('kisa yarista karbonhidrat hedefi dusuk', () => {
   assert.match(fuelingLines(f)[0], /3 saat/);
 });
 
+test('takvim mesafesi aralikliysa en uzun mesafe alinir', () => {
+  const f = raceFueling({ sport: 'run', distance: '10K · 21K' }, { weightKg: 75 });
+  assert.equal(f.hours, 2);
+  assert.equal(f.carbsPerHour, 60);
+  const u = raceFueling({ sport: 'run', distance: '107K' }, { weightKg: 75 });
+  assert.equal(u.hours, 11.89);
+  assert.equal(u.carbsPerHour, 100);
+});
+
 test('kuvvet rutini hafta gunune gore secilir', () => {
   assert.equal(ROUTINES.length, 3);
   assert.equal(routineFor('2026-12-07').id, 'a'); // pazartesi

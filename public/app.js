@@ -398,6 +398,7 @@ function viewPlan() {
         <b>${w.weekInBlock}. hafta · Blok ${w.block}</b>
         <span>${new Date(w.monday + 'T12:00:00Z').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} · ${w.targetHours}s · ${w.tss} TSS</span>
         <span><span class="phase ${w.recovery ? 'recovery' : w.phase}">${w.recovery ? 'toparlanma' : w.phase}</span></span>
+        ${w.race ? `<span class="week-race">◆ ${esc(w.race.name)} · ${w.race.priority} yarış haftası${w.race.priority === 'C' ? '' : ', hacim hafifledi'}</span>` : ''}
       </div>
       <div class="week-sessions">
         ${w.sessions.map((s) => `<div class="mini ${s.sport}" title="${fmtDur(s.minutes)} · ${s.tss} TSS">${esc(s.title.replace(/^(Bisiklet|Koşu|Yüzme) - /, ''))} · ${Math.round(s.minutes)}dk</div>`).join('')}
@@ -423,17 +424,18 @@ function viewRaces() {
     const days = Math.round((new Date(r.date + 'T12:00:00Z') - new Date(S.today + 'T12:00:00Z')) / 86400000);
     return `<tr>
       <td><b>${esc(r.name)}</b> <span class="badge">${RACE_SPORT[r.sport] || 'Triatlon'}</span><div class="muted" style="font-size:12px">${esc(r.notes)}</div></td>
-      <td>${r.date}</td>
+      <td class="nowrap">${r.date}</td>
       <td><span class="badge ${r.priority === 'A' ? 'warn' : ''}">${r.priority}</span></td>
-      <td>${esc(r.distance)}</td>
-      <td class="right">${days >= 0 ? days + ' gün' : 'geçti'}</td>
+      <td class="nowrap">${esc(r.distance)}</td>
+      <td class="right nowrap">${days >= 0 ? days + ' gün' : 'geçti'}</td>
       <td class="right"><button class="btn ghost small" data-fuel="${r.id}">Beslenme</button> <button class="btn ghost small" data-del="${r.id}">Sil</button></td>
     </tr>`;
   }).join('');
 
   return `<div class="grid2">
     <div class="card">
-      <h2 style="margin-bottom:14px">Yarış ekle</h2>
+      <h2 style="margin-bottom:6px">Yarış ekle</h2>
+      <p class="muted" style="font-size:12.5px;margin-bottom:14px">Yarışı eklediğin hafta hafifler: A yarışında hacim %45'e, B yarışında %62'ye düşer. Yarış günü antrenmansız kalır.</p>
       <form id="raceForm">
         <div class="field"><label>Ad</label><input name="name" required placeholder="Örn. Istanbul Triatlon"></div>
         <div class="field"><label>Tarih</label><input type="date" name="date" required></div>
@@ -460,7 +462,7 @@ function viewRaces() {
     </div>
     <div class="card">
       <h2 style="margin-bottom:8px">Takvim</h2>
-      ${rows ? `<table class="data"><thead><tr><th>Yarış</th><th>Tarih</th><th>Tip</th><th>Mesafe</th><th class="right">Kalan</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="muted">Henüz yarış yok. A yarışı ekle; plan ona göre kurulur.</p>'}
+      ${rows ? `<div class="table-wrap"><table class="data"><thead><tr><th>Yarış</th><th>Tarih</th><th>Tip</th><th>Mesafe</th><th class="right">Kalan</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">Henüz yarış yok. A yarışı ekle; plan ona göre kurulur.</p>'}
     </div>
   </div>
   ${raceCalendarCard()}`;
@@ -475,13 +477,16 @@ function raceCalendarCard() {
     const m = r.date.slice(0, 7);
     if (m !== month) {
       month = m;
-      rows.push(`<tr class="month-row"><td colspan="3">${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</td></tr>`);
+      rows.push(`<tr class="month-row"><td colspan="4">${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</td></tr>`);
     }
+    const key = esc(r.date + '|' + r.name);
+    const added = (S.races || []).some((x) => x.date === r.date && x.name === r.name);
     rows.push(`<tr>
       <td class="race-day">${Number(r.date.slice(8))}</td>
       <td><b>${esc(r.name)}</b>${r.tbc ? ' <span class="badge">TBC</span>' : ''}
         <div class="muted race-meta">${esc(r.place)} · ${esc(r.dist)}</div></td>
       <td><span class="badge cat-${r.cat}">${RACE_CAT[r.cat] || r.cat}</span></td>
+      <td class="right">${added ? '<span class="badge good">eklendi</span>' : `<button class="btn ghost small" data-addrace="${key}" title="Takvime ekle">Ekle</button>`}</td>
     </tr>`);
   }
   return `<div class="card" style="margin-top:14px">
@@ -490,7 +495,7 @@ function raceCalendarCard() {
     <div class="row" style="margin:12px 0">
       ${cats.map(([c, label]) => `<button class="${raceCat === c ? 'btn' : 'btn ghost'} small" data-racecat="${c}">${label}</button>`).join('')}
     </div>
-    ${rows.length ? `<div class="table-wrap"><table class="data race-table"><thead><tr><th>Gün</th><th>Yarış</th><th>Tür</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p class="muted">Bu kategoride yarış yok.</p>'}
+    ${rows.length ? `<div class="table-wrap"><table class="data race-table"><thead><tr><th>Gün</th><th>Yarış</th><th>Tür</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '<p class="muted">Bu kategoride yarış yok.</p>'}
     <p class="muted" style="font-size:12px;margin-top:12px">Kaynak: teamrunbo.com · 8 Aralık 2026. TBC = tarih henüz kesinleşmedi. Ağustos 2027 için henüz yarış duyurulmadı. Gran Fondo 2027 takvimi henüz yayımlanmadı; L'Etape tarihleri kesin.</p>
   </div>`;
 }
@@ -1153,6 +1158,30 @@ document.addEventListener('click', async (e) => {
     try {
       S = await api('/api/sessions/skip', { method: 'POST', body: JSON.stringify({ id: skipBtn.dataset.skip, skip: on }) });
       render(); toast(on ? 'Antrenman atlandı' : 'Atlamayı geri al');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const addRace = e.target.closest('[data-addrace]');
+  if (addRace) {
+    const key = addRace.dataset.addrace;
+    const cut = key.indexOf('|');
+    const date = key.slice(0, cut);
+    const name = key.slice(cut + 1);
+    const c = (S.raceCalendar || []).find((x) => x.date === date && x.name === name);
+    if (!c) return;
+    try {
+      S = await api('/api/races', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: c.name,
+          date: c.date,
+          priority: 'B',
+          sport: c.cat === 'bike' ? 'bike' : 'run',
+          distance: c.dist,
+          notes: c.place,
+        }),
+      });
+      render(); toast('Yarış eklendi · o hafta hafifledi');
     } catch (err) { toast(err.message, true); }
     return;
   }
