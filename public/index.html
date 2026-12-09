@@ -6,7 +6,66 @@
 <title>Tri Plan</title>
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="auth">
+<div id="auth" class="auth-stage" aria-hidden="true">
+  <section class="auth-panel auth-form-panel" aria-label="Hesap">
+    <div class="auth-form-wrap">
+      <div class="auth-brand"><span class="logo">▲</span><span>Tri Plan</span></div>
+      <div class="auth-forms">
+        <form id="registerForm" class="auth-form register-form">
+          <h2>Hesap oluştur</h2>
+          <p class="muted auth-sub">2027 sezonuna hazırlan. Plan, beslenme ve gelişim tek yerde.</p>
+          <div class="field"><label for="regName">Ad soyad</label><input id="regName" name="name" autocomplete="name" required placeholder="Adın"></div>
+          <div class="field"><label for="regEmail">E-posta</label><input id="regEmail" name="email" type="email" autocomplete="email" required placeholder="sen@ornek.com"></div>
+          <div class="field"><label for="regPass">Şifre</label><input id="regPass" name="password" type="password" autocomplete="new-password" minlength="6" required placeholder="En az 6 karakter"></div>
+          <div class="field"><label for="regPass2">Şifre (tekrar)</label><input id="regPass2" name="password2" type="password" autocomplete="new-password" required placeholder="Şifreyi tekrar gir"></div>
+          <p class="auth-error" id="registerError" role="alert"></p>
+          <button class="btn auth-submit" type="submit">Hesap oluştur</button>
+          <p class="auth-switch">Zaten hesabın var mı? <button type="button" class="auth-link" data-authmode="login">Giriş yap</button></p>
+        </form>
+        <form id="loginForm" class="auth-form login-form">
+          <h2>Tekrar hoş geldin</h2>
+          <p class="muted auth-sub">Planın, antrenmanların ve hedeflerin seni bekliyor.</p>
+          <div class="field"><label for="loginEmail">E-posta</label><input id="loginEmail" name="email" type="email" autocomplete="email" required placeholder="sen@ornek.com"></div>
+          <div class="field"><label for="loginPass">Şifre</label><input id="loginPass" name="password" type="password" autocomplete="current-password" required placeholder="Şifren"></div>
+          <p class="auth-error" id="loginError" role="alert"></p>
+          <button class="btn auth-submit" type="submit">Giriş yap</button>
+          <p class="auth-switch">Hesabın yok mu? <button type="button" class="auth-link" data-authmode="register">Hesap oluştur</button></p>
+        </form>
+      </div>
+    </div>
+  </section>
+  <section class="auth-panel auth-visual" aria-label="Tri Plan">
+    <div class="auth-visual-bg" aria-hidden="true">
+      <svg viewBox="0 0 640 900" preserveAspectRatio="xMidYMid slice">
+        <path d="M120 780C70 660 250 640 270 520S150 350 290 280 540 230 540 80" fill="none" stroke="rgba(251,191,36,.45)" stroke-width="2" stroke-dasharray="7 9"/>
+        <circle cx="120" cy="780" r="5" fill="#fbbf24"/>
+        <circle cx="290" cy="280" r="5" fill="#fbbf24"/>
+        <circle cx="540" cy="80" r="7" fill="#fbbf24"/>
+      </svg>
+    </div>
+    <span class="auth-visual-mark" aria-hidden="true">▲</span>
+    <div class="auth-visual-content">
+      <span class="auth-visual-badge">2027 SEZONU</span>
+      <div class="auth-visual-slides">
+        <div class="visual-slide register-slide">
+          <h2>Her yarış<br>bir hikâye.</h2>
+          <p>Planla, sür, koş, yüz. Hacim, güç, tempo ve beslenme tek ekranda.</p>
+        </div>
+        <div class="visual-slide login-slide">
+          <h2>Kaldığın<br>yerden devam et.</h2>
+          <p>Antrenmanların, yarış takvimin ve gelişimin seni bekliyor.</p>
+        </div>
+      </div>
+      <div class="auth-visual-foot">
+        <span><i class="sport-dot bike"></i>Bisiklet</span>
+        <span><i class="sport-dot run"></i>Koşu</span>
+        <span><i class="sport-dot swim"></i>Yüzme</span>
+      </div>
+    </div>
+  </section>
+</div>
+
 <header>
   <div class="brand">
     <span class="logo">▲</span>

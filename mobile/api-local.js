@@ -5,6 +5,7 @@
 
 import { defaults, merge } from '../lib/defaults.js';
 import { snapshot } from '../lib/snapshot.js';
+import * as AUTH from '../lib/auth.js';
 import { generatePlan } from '../lib/plan.js';
 import { toZwo, safeName } from '../lib/zwo.js';
 import { dayCalories } from '../lib/nutrition.js';
@@ -83,6 +84,32 @@ function toBase64(s) {
 async function handleApi(pathname, method, body) {
   try {
     if (pathname === '/api/state' && method === 'GET') return jsonRes(snap());
+
+    if (pathname === '/api/auth/register' && method === 'POST') {
+      try {
+        AUTH.register(state, body);
+      } catch (e) {
+        return jsonRes({ error: e.message }, 400);
+      }
+      save(state);
+      return jsonRes(snap());
+    }
+
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      try {
+        AUTH.login(state, body);
+      } catch (e) {
+        return jsonRes({ error: e.message }, 400);
+      }
+      save(state);
+      return jsonRes(snap());
+    }
+
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      AUTH.logout(state);
+      save(state);
+      return jsonRes(snap());
+    }
 
     if (pathname === '/api/settings' && method === 'POST') {
       Object.assign(state.settings, body);

@@ -67,6 +67,20 @@ assert(Array.isArray(r.data.settings.equipment), 'ekipman listesi');
 assert(r.data.raceCalendar && r.data.raceCalendar.length >= 80, '2027 yaris takvimi');
 assert(r.data.bikeZones && r.data.bikeZones.length === 6, 'bisiklet bolgeleri');
 
+// 2b) hesap: kayit, cikis, hatali giris, giris
+r = await api('/api/auth/register', 'POST', { name: 'Ada', email: 'ada@ornek.com', password: 'gizli123' });
+assert(r.status === 200 && r.data.auth.user.email === 'ada@ornek.com', 'kayit oldu');
+assert(!JSON.stringify(r.data).includes('passHash'), 'sifre hashleri disari sizmaz');
+r = await api('/api/auth/register', 'POST', { name: 'Ada', email: 'ada@ornek.com', password: 'baska123' });
+assert(r.status === 400, 'ayni e-posta reddedildi');
+r = await api('/api/auth/logout', 'POST', {});
+assert(r.status === 200 && r.data.auth.user === null, 'cikis yapildi');
+r = await api('/api/auth/login', 'POST', { email: 'ada@ornek.com', password: 'yanlis' });
+assert(r.status === 400, 'hatali sifre reddedildi');
+r = await api('/api/auth/login', 'POST', { email: 'ada@ornek.com', password: 'gizli123' });
+assert(r.status === 200 && r.data.auth.user.email === 'ada@ornek.com', 'giris yapildi');
+assert(JSON.parse(mem.get('tri-plan-state')).auth.users.length === 1, 'hesap kalici');
+
 // 3) plan olustur
 r = await api('/api/plan', 'POST', {});
 assert(r.status === 200 && r.data.plan.weeks.length === 26, '26 hafta plan');

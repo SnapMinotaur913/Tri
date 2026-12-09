@@ -860,7 +860,9 @@ function viewProfile() {
       <p class="muted" style="font-size:13px">${a.age} yaş · ${a.weightKg} kg · ${a.heightCm} cm · ${S.settings.weeklyHoursStart}s/hafta</p>
     </div>
     <span class="badge ${S.stravaConnected ? 'good' : 'warn'}">Strava ${S.stravaConnected ? 'bağlı' : 'bağlı değil'}</span>
+    <button class="btn ghost small" id="btnLogout">Çıkış yap</button>
   </div>
+  ${S.auth?.user ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Hesap: ${esc(S.auth.user.email)}</p>` : ''}
   <div class="grid2" style="margin-top:14px">
     <div class="card">
       <h2 style="margin-bottom:12px">Sporcu profili</h2>
@@ -987,6 +989,13 @@ document.addEventListener('click', async (e) => {
     tab = t.dataset.tab;
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b === t));
     render();
+    return;
+  }
+  if (e.target.id === 'btnLogout') {
+    try {
+      S = await api('/api/auth/logout', { method: 'POST', body: '{}' });
+      showAuth('login');
+    } catch (err) { toast(err.message, true); }
     return;
   }
   const af = e.target.closest('[data-actfilter]');
@@ -1152,16 +1161,75 @@ function renderTestFields(kind) {
 $('#modalClose').onclick = () => $('#modal').classList.add('hidden');
 $('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); };
 
+// ---------- Giris / Kayit ----------
+
+function showAuth(mode = 'register') {
+  document.body.classList.add('auth');
+  const stage = $('#auth');
+  stage.classList.toggle('mode-login', mode === 'login');
+  stage.setAttribute('aria-hidden', 'false');
+  setTimeout(() => $(mode === 'login' ? '#loginEmail' : '#regName')?.focus(), 120);
+}
+
+function hideAuth() {
+  document.body.classList.remove('auth');
+  $('#auth').setAttribute('aria-hidden', 'true');
+}
+
+function enterApp(message) {
+  hideAuth();
+  render();
+  if (message) toast(message);
+}
+
+function authSubmit(form, errorId, path, pick) {
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#' + errorId);
+    err.textContent = '';
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      S = await api(path, { method: 'POST', body: JSON.stringify(pick(form)) });
+      enterApp(path.endsWith('register') ? 'Hesap oluşturuldu, hoş geldin' : 'Tekrar hoş geldin');
+    } catch (ex) {
+      err.textContent = ex.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+authSubmit($('#registerForm'), 'registerError', '/api/auth/register', (f) => ({
+  name: f.elements.name.value,
+  email: f.elements.email.value,
+  password: f.elements.password.value,
+}));
+authSubmit($('#loginForm'), 'loginError', '/api/auth/login', (f) => ({
+  email: f.elements.email.value,
+  password: f.elements.password.value,
+}));
+$('#auth').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-authmode]');
+  if (b) showAuth(b.dataset.authmode);
+});
+
 // ---------- Baslat ----------
 
 (async function init() {
   try {
     S = await api('/api/state');
+    if (!S.auth || !S.auth.user) {
+      document.body.classList.add('auth');
+      showAuth('register');
+      return;
+    }
     const p = new URLSearchParams(location.search);
     if (p.get('strava') === 'ok') toast('Strava bağlandı');
     if (p.get('strava') === 'error') toast('Strava bağlanamadı: ' + (p.get('reason') || 'bilinmeyen hata'), true);
     render();
   } catch (e) {
+    document.body.classList.remove('auth');
     $('#view').innerHTML = `<div class="card">Sunucuya ulaşılamadı: ${esc(e.message)}</div>`;
   }
 })();

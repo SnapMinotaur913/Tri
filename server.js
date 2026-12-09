@@ -9,6 +9,7 @@ import * as S from './lib/strava.js';
 import { dayCalories } from './lib/nutrition.js';
 import { todayISO } from './lib/dates.js';
 import { snapshot } from './lib/snapshot.js';
+import * as AUTH from './lib/auth.js';
 
 const PORT = Number(process.env.PORT || 7777);
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +51,34 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (p === '/api/state' && req.method === 'GET') return json(res, 200, snap());
+
+    if (p === '/api/auth/register' && req.method === 'POST') {
+      const body = await readBody(req);
+      try {
+        AUTH.register(state, body);
+      } catch (e) {
+        return json(res, 400, { error: e.message });
+      }
+      save(state);
+      return json(res, 200, snap());
+    }
+
+    if (p === '/api/auth/login' && req.method === 'POST') {
+      const body = await readBody(req);
+      try {
+        AUTH.login(state, body);
+      } catch (e) {
+        return json(res, 400, { error: e.message });
+      }
+      save(state);
+      return json(res, 200, snap());
+    }
+
+    if (p === '/api/auth/logout' && req.method === 'POST') {
+      AUTH.logout(state);
+      save(state);
+      return json(res, 200, snap());
+    }
 
     if (p === '/api/settings' && req.method === 'POST') {
       const body = await readBody(req);
