@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generatePlan } from '../lib/plan.js';
+import { generatePlan, regeneratePlan } from '../lib/plan.js';
 import { describeStep } from '../lib/zones.js';
 import { toZwo } from '../lib/zwo.js';
 import { defaults } from '../lib/store.js';
@@ -73,6 +73,29 @@ test('vo2max araligi FTP ustunde kalir', () => {
   const w = bikeVo2(60, 2);
   const work = w.steps.filter((s) => !s.ramp && s.low >= 1.1);
   assert.ok(work.length >= 3);
+});
+
+test('plan yeniden uretilirken baslangic haftasi korunur', () => {
+  const state = { settings, races: [], plan: generatePlan(settings, [], '2026-10-05') };
+  const again = regeneratePlan(state);
+  assert.equal(again.start, '2026-10-05');
+  assert.equal(again.weeks[0].monday, '2026-10-05');
+});
+
+test('A yarisi sonrasi hafta toparlanma olur ve kalite icermez', () => {
+  const r = [{ id: 'a', name: 'A Yaris', date: '2027-01-18', priority: 'A', sport: 'run' }];
+  const plan = generatePlan(settings, r, '2026-12-07');
+  const raceWeek = plan.weeks.find((w) => w.monday === '2027-01-18');
+  const post = plan.weeks.find((w) => w.monday === '2027-01-25');
+  assert.equal(post.recovery, true, 'yaris sonrasi hafta toparlanma');
+  assert.equal(post.postRace, 'A');
+  const qualityKinds = ['sweetspot', 'threshold', 'vo2', 'test'];
+  const afterRace = raceWeek.sessions.filter((s) => s.date > '2027-01-18');
+  assert.ok(afterRace.length > 0, 'yaris sonrasi gunler var');
+  assert.ok(!afterRace.some((s) => qualityKinds.includes(s.kind)), 'yaris sonrasi kalite yok');
+  assert.ok(!post.sessions.some((s) => qualityKinds.includes(s.kind)), 'toparlanma haftasinda kalite yok');
+  const prior = plan.weeks[0].targetHours;
+  assert.ok(post.targetHours < prior * 0.6, `A sonrasi hacim ${post.targetHours}`);
 });
 
 test('bisiklet yarisi haftasinda kosu hacmi duser', () => {

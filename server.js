@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, save, defaults } from './lib/store.js';
-import { generatePlan } from './lib/plan.js';
+import { regeneratePlan } from './lib/plan.js';
 import * as ZF from './lib/zwo-fs.js';
 import * as S from './lib/strava.js';
 import { dayCalories } from './lib/nutrition.js';
@@ -41,7 +41,7 @@ function readBody(req) {
 const snap = () => snapshot(state, ZF.findZwiftDir(state.settings.zwiftDir));
 
 function regenerate() {
-  state.plan = generatePlan(state.settings, state.races);
+  state.plan = regeneratePlan(state);
   save(state);
 }
 

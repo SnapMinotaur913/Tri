@@ -20,6 +20,24 @@ test('atlanan ve tasinan antrenman plana yansir', () => {
   assert.equal(b.date, '2026-12-10');
 });
 
+test('hafta sinirini asan tasima oturumu hedef haftaya yazar', () => {
+  const plan = {
+    weeks: [
+      { monday: '2026-12-07', minutes: 90, tss: 80, sessions: [
+        { id: 'a', date: '2026-12-13', sport: 'swim', minutes: 45, tss: 40 },
+        { id: 'b', date: '2026-12-08', sport: 'bike', minutes: 45, tss: 40 },
+      ] },
+      { monday: '2026-12-14', minutes: 0, tss: 0, sessions: [] },
+    ],
+  };
+  applyAdjustments(plan, { a: { action: 'move', to: '2026-12-14' } });
+  assert.deepEqual(plan.weeks[0].sessions.map((s) => s.id), ['b']);
+  assert.deepEqual(plan.weeks[1].sessions.map((s) => s.id), ['a']);
+  assert.equal(plan.weeks[0].minutes, 45);
+  assert.equal(plan.weeks[1].minutes, 45);
+  assert.equal(plan.weeks[1].tss, 40);
+});
+
 test('elle isaretlenen antrenman tamam sayilir', () => {
   const plan = markDone(mini(), [], ['a']);
   assert.equal(plan.weeks[0].sessions[0].done, true);

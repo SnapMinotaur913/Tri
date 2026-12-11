@@ -6,7 +6,7 @@
 import { defaults, merge } from '../lib/defaults.js';
 import { snapshot } from '../lib/snapshot.js';
 import * as AUTH from '../lib/auth.js';
-import { generatePlan } from '../lib/plan.js';
+import { regeneratePlan } from '../lib/plan.js';
 import { toZwo, safeName } from '../lib/zwo.js';
 import { dayCalories } from '../lib/nutrition.js';
 import { todayISO } from '../lib/dates.js';
@@ -50,7 +50,7 @@ if (!window.TriPlan) {
 }
 
 function regenerate() {
-  state.plan = generatePlan(state.settings, state.races);
+  state.plan = regeneratePlan(state);
   save(state);
 }
 

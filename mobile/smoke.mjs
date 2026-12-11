@@ -107,12 +107,16 @@ assert(JSON.parse(mem.get('tri-plan-state')).auth.users.length === 1, 'hesap kal
 r = await api('/api/plan', 'POST', {});
 assert(r.status === 200 && r.data.plan.weeks.length === 26, '26 hafta plan');
 assert(r.data.plan.weeks[0].sessions.length >= 3, 'ilk hafta en az 3 antrenman');
+const planStart = r.data.plan.start;
 
-// 4) yaris ekle -> plan yeniden uretilir
+// 4) yaris ekle -> plan yeniden uretilir, baslangic korunur
 r = await api('/api/races', 'POST', { date: '2027-05-16', name: 'Istanbul Maraton', priority: 'A', sport: 'run', distance: 'Maraton' });
 assert(r.status === 200 && r.data.races.length === 1, 'yaris eklendi');
+assert(r.data.plan.start === planStart, 'yaris eklemek plan baslangicini korur, got ' + r.data.plan.start);
 assert(r.data.races[0].sport === 'run' && r.data.races[0].distance === 'Maraton', 'kosu yarisi kaydedildi');
 assert(r.data.nextRace && r.data.nextRace.days > 0, 'nextRace gun sayisi');
+const post = r.data.plan.weeks.find((w) => w.monday === '2027-05-17');
+assert(post && post.recovery && post.postRace === 'A', 'A yarisi sonrasi toparlanma haftasi');
 
 // 4b) gunluk kontrol, antrenman islemleri, yaris beslenmesi
 r = await api('/api/checkins', 'POST', { date: '2026-12-09', sleep: 2, mood: 3, rpe: 8, note: 'test' });
@@ -127,7 +131,8 @@ assert(r.data.plan.weeks[0].sessions.find((s) => s.id === sid).skipped === true,
 r = await api('/api/sessions/skip', 'POST', { id: sid, skip: false });
 assert(!r.data.plan.weeks[0].sessions.find((s) => s.id === sid).skipped, 'atlama geri alindi');
 r = await api('/api/sessions/move', 'POST', { id: sid, to: '2026-12-20' });
-assert(r.data.plan.weeks[0].sessions.find((s) => s.id === sid).date === '2026-12-20', 'tasindi');
+assert(!r.data.plan.weeks[0].sessions.some((s) => s.id === sid), 'tasinan oturum eski haftadan cikti');
+assert(r.data.plan.weeks[1].sessions.some((s) => s.id === sid && s.date === '2026-12-20'), 'tasindi, hedef haftada');
 assert(r.data.fueling.length === 1 && Array.isArray(r.data.fueling[0].lines), 'yaris beslenmesi');
 assert(r.data.strength === null || typeof r.data.strength.id === 'string', 'kuvvet rutini');
 
